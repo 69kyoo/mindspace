@@ -39,3 +39,9 @@ test('database exceptions carry our code in the message (PostgREST P0001)', () =
   assert.equal(authErrorMessage({ code: 'P0001', message: 'invite_invalid' }), 'Ez a meghívókód érvénytelen vagy lejárt.');
   assert.equal(authErrorMessage({ code: 'P0001', message: 'something else' }), 'Valami hiba történt. Próbáld újra.');
 });
+
+test('room and message codes map to Hungarian', () => {
+  assert.equal(authErrorMessage({ code: 'room_taken' }), 'Ilyen nevű szoba már van.');
+  assert.equal(authErrorMessage({ code: 'room_invalid' }), 'A szoba neve 2–24 karakter: betű, szám, szóköz, _ vagy -.');
+  assert.equal(authErrorMessage({ code: 'message_too_long' }), 'Az üzenet legfeljebb 4000 karakter lehet.');
+});

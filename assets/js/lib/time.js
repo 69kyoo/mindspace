@@ -18,3 +18,19 @@ export function formatTime(iso, now = new Date()) {
   if (t.day === yesterday) return `tegnap ${t.hm}`;
   return `${t.y}. ${t.mo}. ${t.d}. ${t.hm}`;
 }
+
+const MONTHS = ['január', 'február', 'március', 'április', 'május', 'június',
+  'július', 'augusztus', 'szeptember', 'október', 'november', 'december'];
+
+export function sameDay(a, b) {
+  return local(new Date(a)).day === local(new Date(b)).day;
+}
+
+// Separator above the first message of a day.
+export function dayLabel(iso, now = new Date()) {
+  const short = formatTime(iso, now);
+  if (!short.includes(' ')) return 'ma';
+  if (short.startsWith('tegnap')) return 'tegnap';
+  const t = local(new Date(iso));
+  return `${t.y}. ${MONTHS[Number(t.mo) - 1]} ${Number(t.d)}.`;
+}

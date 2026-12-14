@@ -18,6 +18,10 @@ const BY_CODE = {
   avatar_invalid: 'Ez a profilkép nem használható.',
   not_member: 'Ehhez meghívó kell.',
   not_allowed: 'Ehhez nincs jogod.',
+  room_invalid: 'A szoba neve 2–24 karakter: betű, szám, szóköz, _ vagy -.',
+  room_taken: 'Ilyen nevű szoba már van.',
+  message_empty: 'Üres üzenetet nem lehet küldeni.',
+  message_too_long: 'Az üzenet legfeljebb 4000 karakter lehet.',
 };
 
 export function authErrorMessage(err) {

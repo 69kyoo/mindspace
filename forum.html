@@ -2,42 +2,34 @@
 <html lang="hu">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>mindspace – előszoba</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>mindspace</title>
   <meta name="theme-color" content="#000000">
   <meta name="robots" content="noindex">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/main.css">
-  <link rel="stylesheet" href="assets/css/forum.css">
+  <link rel="stylesheet" href="assets/css/chat.css">
   <script type="importmap">
   {
     "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm"
+      "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm",
+      "preact": "https://esm.sh/preact@11.3.0",
+      "preact/hooks": "https://esm.sh/preact@11.3.0/hooks",
+      "htm/preact": "https://esm.sh/htm@3.1.1/preact?external=preact",
+      "@preact/signals": "https://esm.sh/@preact/signals@2.12.0?external=preact"
     }
   }
   </script>
 </head>
-<body class="lobby-page checking">
+<body class="chat-page">
   <canvas id="brain" aria-hidden="true"></canvas>
   <div class="fallback-sky" aria-hidden="true"></div>
-
-  <header class="topbar lobby-topbar">
-    <span class="wordmark-small">mindspace</span>
-    <span class="tag">ELŐSZOBA</span>
-    <button type="button" class="signout" id="signout-btn">Kijelentkezés</button>
-  </header>
-
-  <main class="lobby" id="lobby" aria-live="polite">
-    <img class="avatar" id="avatar" alt="" hidden>
-    <p class="lobby-hello">Belépve mint</p>
-    <h1 class="lobby-name" id="username">…</h1>
-    <p class="lobby-note">A fórum hamarosan itt nyílik. Addig is: bent vagy a térben.</p>
-  </main>
-
+  <div id="app"></div>
+  <noscript><p class="boot">A fórumhoz JavaScript kell.</p></noscript>
   <script type="module" src="assets/js/forum.js"></script>
 </body>
 </html>
