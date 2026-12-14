@@ -63,8 +63,9 @@ a meghívókód-képernyőt mutatja.
 ## Supabase beállítás (egyszer kell)
 
 1. SQL Editorban futtasd le a `supabase/schema.sql`, majd a `supabase/forum.sql` tartalmát
-   (mindkettő többször is futtatható). A `forum.sql` végén Richard lesz az első admin, és
-   létrejön az `általános` szoba.
+   (mindkettő többször is futtatható). A `forum.sql` végén a tulajdonos fiókja (fix azonosító
+   alapján, nem név szerint) lesz az első admin – de csak ha még nincs admin –, és létrejön az
+   `általános` szoba.
 2. Realtime → Settings → **Allow public access: KI** (így minden élő csatorna csak tagoknak szól).
 3. Authentication → Sign In / Providers → **Confirm email: KI** (az ingyenes levélküldő
    csak a csapattagoknak küld levelet, ezért a megerősítés ki van kapcsolva).

@@ -473,13 +473,18 @@ create policy "Members send on private channels" on realtime.messages for insert
   with check (public.is_member());
 
 -- ===========================================================================
--- Bootstrap: the owner ("Richard") is the first admin; one starter room.
+-- Bootstrap: the owner is the first admin; one starter room.
+-- Keyed on the owner's fixed account id (a username can be changed and taken over), and only
+-- while there is no admin at all, so re-running this file never hands out admin rights.
 -- ===========================================================================
 insert into public.members (user_id, role)
-select p.id, 'admin' from public.profiles p where p.username = 'Richard'
+select u.id, 'admin' from auth.users u
+where u.id = 'be5ec644-851d-405d-9e2a-a72690a16909'
+  and not exists (select 1 from public.members m where m.role = 'admin')
 on conflict (user_id) do update set role = 'admin';
 
 insert into public.rooms (name, created_by)
-select 'általános', p.id from public.profiles p where p.username = 'Richard'
+select 'általános', u.id from auth.users u
+where u.id = 'be5ec644-851d-405d-9e2a-a72690a16909'
   and not exists (select 1 from public.rooms)
 on conflict do nothing;

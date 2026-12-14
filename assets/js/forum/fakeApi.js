@@ -242,7 +242,14 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
     async profiles() { return new Map(users.map((u) => [u.id, clone(u)])); },
     subscribe(handlers) {
       subs.add(handlers);
+      handlers.onStatus?.('SUBSCRIBED');
       return () => subs.delete(handlers);
+    },
+    // Demo helper: the connection drops, n messages arrive meanwhile (not delivered live), it comes back.
+    simulateOutage(roomId, n = 80, userId = 'u-bence') {
+      emit('onStatus', 'CLOSED');
+      for (let i = 1; i <= n; i++) push(roomId, userId, `kimaradt ${i}`);
+      emit('onStatus', 'SUBSCRIBED');
     },
     async imageUrl(path) { return blobs.get(path) ?? path; },
     async signOut() {},

@@ -34,3 +34,18 @@ test('replyCounts counts per parent including deleted', () => {
   assert.equal(c.get(2), 1);
   assert.equal(c.get(4), undefined);
 });
+
+test('resyncLatest merges when the fresh page overlaps the list', async () => {
+  const { resyncLatest } = await import('../assets/js/lib/messageList.js');
+  const cur = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  const r = resyncLatest(cur, [{ id: 3 }, { id: 4 }]);
+  assert.deepEqual([r.list.map((m) => m.id), r.gap], [[1, 2, 3, 4], false]);
+});
+
+test('resyncLatest replaces the list when messages were missed in between (gap)', async () => {
+  const { resyncLatest } = await import('../assets/js/lib/messageList.js');
+  const cur = [{ id: 1 }, { id: 2 }];
+  const r = resyncLatest(cur, [{ id: 31 }, { id: 32 }]);
+  assert.deepEqual([r.list.map((m) => m.id), r.gap], [[31, 32], true]);
+  assert.deepEqual(resyncLatest(cur, []).list.map((m) => m.id), [1, 2]);
+});

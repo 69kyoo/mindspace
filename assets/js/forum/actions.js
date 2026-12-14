@@ -1,6 +1,7 @@
 // Everything that changes state goes through here; components only call actions.
 import * as S from './state.js';
-import { mergeMessage, removeMessage } from '../lib/messageList.js';
+import { mergeMessage, removeMessage, resyncLatest } from '../lib/messageList.js';
+import { serverUnread } from '../lib/unread.js';
 import { takePendingInvite } from '../lib/pendingInvite.js';
 import { authErrorMessage } from '../lib/authErrors.js';
 
@@ -76,16 +77,37 @@ async function enterChat() {
     onSync: (list) => { S.online.value = list; },
     onTyping: showTyping,
   });
-  api.unreadCounts().then((u) => { S.unread.value = u; }).catch(() => {});
+  refreshUnread();
   S.phase.value = 'chat';
   const fromHash = new URLSearchParams(location.hash.slice(1)).get('r');
   const first = rooms.find((r) => r.id === fromHash) ?? rooms[0];
   if (first) openRoom(first.id);
 }
 
+function refreshUnread() {
+  api.unreadCounts().then((u) => { S.unread.value = serverUnread(u, S.currentRoomId.value); }).catch(() => {});
+}
+
+// After a dropped connection (or a long sleep in a background tab): other rooms are forgotten and
+// reload when opened, the open room catches up (or restarts if the gap is too big), badges refetch.
+function resync() {
+  const cur = S.currentRoomId.value;
+  const keep = (obj) => (cur && cur in obj ? { [cur]: obj[cur] } : {});
+  S.messagesByRoom.value = keep(S.messagesByRoom.value);
+  S.olderLeft.value = keep(S.olderLeft.value);
+  if (cur) loadLatest(cur, { resync: true });
+  refreshUnread();
+}
+
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+  else if (S.phase.value === 'chat' && hiddenAt && Date.now() - hiddenAt > 60_000) resync();
+});
+
 function onStatus(status) {
   if (status === 'SUBSCRIBED') {
-    if (subscribedOnce && S.currentRoomId.value) loadLatest(S.currentRoomId.value); // catch up after a drop
+    if (subscribedOnce) resync(); // catch up after a drop
     subscribedOnce = true;
     if (S.notice.value === OFFLINE) S.notice.value = '';
   } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
@@ -145,13 +167,19 @@ function countUnread(msg) {
   if (!viewing) S.unread.value = new Map(S.unread.value).set(msg.room_id, (S.unread.value.get(msg.room_id) ?? 0) + 1);
 }
 
-export async function loadLatest(roomId) {
+export async function loadLatest(roomId, { resync = false } = {}) {
   try {
     const list = await api.listMessages(roomId, { limit: 50 });
     hydrate(list);
     const had = S.messagesByRoom.value[roomId];
-    setRoomMessages(roomId, (cur) => list.reduce(mergeMessage, cur));
-    if (!had) S.olderLeft.value = { ...S.olderLeft.value, [roomId]: list.length === 50 };
+    let gap = false;
+    setRoomMessages(roomId, (cur) => {
+      if (!resync) return list.reduce(mergeMessage, cur);
+      const r = resyncLatest(cur, list);
+      gap = r.gap;
+      return r.list;
+    });
+    if (!had || gap) S.olderLeft.value = { ...S.olderLeft.value, [roomId]: list.length === 50 };
   } catch (err) {
     S.notice.value = authErrorMessage(err);
   }
