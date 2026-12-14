@@ -62,3 +62,9 @@ import('./auth.js')
     document.getElementById('auth-message').textContent =
       'Nem sikerült betölteni a belépést. Frissítsd az oldalt.';
   });
+
+// Coming back with the browser's Back button (e.g. from the lobby or from Discord) can restore
+// this page frozen mid-animation, with the panel hidden and buttons disabled. Start fresh instead.
+addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload();
+});

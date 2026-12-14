@@ -15,7 +15,11 @@ const BY_CODE = {
 export function authErrorMessage(err) {
   if (!err) return GENERIC;
   if (err.code && BY_CODE[err.code]) return BY_CODE[err.code];
-  if (/failed to fetch|network/i.test(err.message ?? '')) {
+  const isNetwork =
+    err.name === 'AuthRetryableFetchError' ||
+    err.status === 0 ||
+    /failed to fetch|load failed|network/i.test(err.message ?? '');
+  if (isNetwork) {
     return 'Nincs kapcsolat a szerverrel. Ellenőrizd az internetet.';
   }
   return GENERIC;

@@ -15,3 +15,11 @@ test('network / unknown', () => {
   assert.equal(authErrorMessage({ code: 'whatever' }), 'Valami hiba történt. Próbáld újra.');
   assert.equal(authErrorMessage(null), 'Valami hiba történt. Próbáld újra.');
 });
+
+test('network errors from every browser map to the connection message', () => {
+  const NET = 'Nincs kapcsolat a szerverrel. Ellenőrizd az internetet.';
+  assert.equal(authErrorMessage({ message: 'Load failed' }), NET); // Safari
+  assert.equal(authErrorMessage({ message: 'TypeError: Load failed' }), NET); // PostgREST via Safari
+  assert.equal(authErrorMessage({ name: 'AuthRetryableFetchError', message: '{}' }), NET);
+  assert.equal(authErrorMessage({ status: 0, message: '' }), NET);
+});

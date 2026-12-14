@@ -15,11 +15,11 @@ create unique index if not exists profiles_username_lower_key
 alter table public.profiles enable row level security;
 
 -- Explicit grants: do not rely on the project's "grant API access to new tables" default.
--- Anonymous visitors get nothing; signed-in users may read profiles and edit name/avatar
--- (row level security below still limits edits to their own row).
+-- Anonymous visitors get nothing; signed-in users may only read profiles.
+-- Names and avatars are set by the signup trigger. Direct edits stay off until a rename
+-- flow exists that validates names and avatar URLs (otherwise: look-alike names, tracking URLs).
 revoke all on table public.profiles from anon, authenticated;
 grant select on table public.profiles to authenticated;
-grant update (username, avatar_url) on table public.profiles to authenticated;
 
 drop policy if exists "Profiles are visible to signed-in users" on public.profiles;
 create policy "Profiles are visible to signed-in users"
