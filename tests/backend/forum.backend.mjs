@@ -341,9 +341,16 @@ ok('member creates a room', !!room2?.id, JSON.stringify(r.body));
 r = await del(`rooms?id=eq.${room2.id}`, M1.token);
 ok('member cannot delete a room', denied(r), JSON.stringify(r.body));
 
+// --- files: owners delete their own (the app removes a deleted message's image this way) ---
+r = await call(`/storage/v1/object/chat/${imgPath}`, { method: 'DELETE', token: M1.token, raw: true });
+// Checked as M1: A fetched it above and the storage CDN may keep that copy briefly.
+const gone = await call(`/storage/v1/object/authenticated/chat/${imgPath}`, { token: M1.token });
+ok('owner deletes own chat image (file really gone)', r.status < 300 && gone.status >= 400, `${r.status} ${JSON.stringify(r.body)} / after: ${gone.status}`);
+r = await call(`/storage/v1/object/avatars/${avPath}`, { method: 'DELETE', token: M1.token, raw: true });
+const goneAv = await call(`/storage/v1/object/authenticated/avatars/${avPath}`, { token: M1.token });
+ok('owner deletes own avatar (file really gone)', r.status < 300 && goneAv.status >= 400, `${r.status} ${JSON.stringify(r.body)} / after: ${goneAv.status}`);
+
 // --- cleanup ----------------------------------------------------------------
-await call(`/storage/v1/object/chat/${imgPath}`, { method: 'DELETE', token: M1.token });
-await call(`/storage/v1/object/avatars/${avPath}`, { method: 'DELETE', token: M1.token });
 r = await del(`rooms?id=in.(${room.id},${room2.id})`, A.token);
 ok('admin deletes rooms', r.body?.length === 2, JSON.stringify(r.body).slice(0, 80));
 
