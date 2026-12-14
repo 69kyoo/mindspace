@@ -270,3 +270,64 @@
 @keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
 @media (max-width: 767px) { .typing { margin: 0 14px 2px; } }
 @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: 0.7; } }
+
+/* --- profile, invites, admin (task 7) ---------------------------------------- */
+.rail-links { display: flex; gap: 14px; padding: 8px 6px 2px; }
+.rail-link { background: none; border: 0; padding: 4px 0; color: var(--dim); cursor: pointer; font-size: 13px; }
+.rail-link:hover { color: var(--ink); }
+.me-name-btn:hover .me-name { text-decoration: underline; text-underline-offset: 3px; }
+
+.modal-wrap {
+  position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.modal {
+  width: min(440px, 100%); max-height: calc(100dvh - 40px); display: flex; flex-direction: column;
+  background: rgba(6, 6, 8, 0.94); border: 1px solid var(--line);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.modal.wide { width: min(720px, 100%); }
+.modal-head { display: flex; align-items: center; padding: 16px 12px 12px 22px; border-bottom: 1px solid var(--line); }
+.modal-head h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 500; }
+.modal-head .close { background: none; border: 0; font-size: 22px; color: var(--dim); cursor: pointer; padding: 2px 8px; }
+.modal-head .close:hover { color: var(--ink); }
+.modal-body { padding: 18px 22px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.modal-lede { margin: 0; color: var(--dim); line-height: 1.5; }
+.modal-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
+.modal-actions .submit { width: auto; padding: 0 22px; }
+.message.ok { color: var(--ok); }
+.ghost {
+  background: none; border: 1px solid var(--line); padding: 7px 12px; cursor: pointer; font-size: 13px;
+}
+.ghost:hover { border-color: var(--ink); }
+
+.profile-form { display: flex; flex-direction: column; gap: 12px; }
+.profile-pic { display: flex; align-items: center; gap: 18px; }
+.profile-pic-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.profile-form .hint { margin: -6px 0 0; }
+
+.invite-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.invite-new .submit { width: auto; padding: 0 22px; }
+.code {
+  font-size: 22px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; padding: 4px 14px 4px 0; font-weight: 500;
+}
+.share-preview { margin: 0; padding: 10px 12px; border-left: 2px solid var(--line); color: var(--dim); font-size: 13px; }
+.modal .group-title { margin: 10px 0 0; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th { text-align: left; font-weight: 500; color: var(--faint); font-size: 11px; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+.table td { padding: 9px 8px 9px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); vertical-align: middle; }
+.table td:last-child { text-align: right; padding-right: 0; }
+.table .mono { font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
+.table .who { display: inline-flex; align-items: center; gap: 8px; }
+.table tr.is-banned td { color: var(--faint); }
+.status { font-size: 12px; color: var(--dim); }
+.status.active { color: var(--ok); }
+.status.admin { color: var(--ink); }
+.status.revoked { color: var(--error); }
+.linklike.danger:hover { color: var(--error); }
+
+@media (max-width: 767px) {
+  .modal-wrap { padding: 0; place-items: end stretch; }
+  .modal, .modal.wide { width: 100%; max-height: 92dvh; }
+  .table th:nth-child(3), .table td:nth-child(3) { display: none; }
+}

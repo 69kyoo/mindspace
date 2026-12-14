@@ -1,7 +1,7 @@
 // In-memory stand-in for api.js (forum.html?demo). Same methods, same shapes, no network.
 // Deterministic seed so tests and screenshots are stable.
 import { validateRoomName } from '../lib/roomName.js';
-import { normalizeInviteCode } from '../lib/inviteCode.js';
+import { normalizeInviteCode, INVITE_ALPHABET } from '../lib/inviteCode.js';
 import { validateUpload } from '../lib/upload.js';
 import { EMOJI } from '../lib/reactions.js';
 
@@ -22,6 +22,15 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
   ];
   const meId = 'u-kyoo';
   const members = new Map(member ? [[meId, 'admin'], ['u-bence', 'member'], ['u-anna', 'member']] : [['u-bence', 'admin'], ['u-anna', 'member']]);
+  const banned = new Set();
+  const invitedBy = new Map([['u-bence', meId], ['u-anna', 'u-bence']]);
+  const day = 864e5;
+  const invites = [
+    { code: 'BENC-2345', created_by: 'u-bence', created_at: new Date(now() - 2 * day).toISOString(), used_by: null, used_at: null, revoked_at: null },
+    { code: 'ANNA-6789', created_by: 'u-bence', created_at: new Date(now() - 9 * day).toISOString(), used_by: 'u-anna', used_at: new Date(now() - 8 * day).toISOString(), revoked_at: null },
+    { code: 'KYOO-RG7P', created_by: meId, created_at: new Date(now() - 12 * day).toISOString(), used_by: null, used_at: null, revoked_at: null },
+  ];
+  const nameOf = (id) => users.find((u) => u.id === id)?.username ?? null;
   const rooms = [
     { id: 'r-altalanos', name: 'általános', created_by: meId, created_at: '2026-12-01T10:00:00Z' },
     { id: 'r-zene', name: 'zene', created_by: 'u-bence', created_at: '2026-12-02T10:00:00Z' },
@@ -57,8 +66,8 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
       const p = users.find((u) => u.id === meId);
       return { ...p, role: members.get(meId) ?? null };
     },
-    async isBanned() { return false; },
     async redeemInvite(code) {
+      if (banned.has(meId)) return fail('banned');
       if (isMember()) return fail('already_member');
       if (!normalizeInviteCode(code)) return fail('invite_invalid');
       members.set(meId, 'member');
@@ -170,6 +179,65 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
     },
     simulateTyping(roomId, userId = 'u-bence') {
       for (const s of presenceSubs) s.onTyping?.({ roomId, userId });
+    },
+    async updateProfile({ username, avatarUrl } = {}) {
+      const me = users.find((u) => u.id === meId);
+      const name = username ?? me.username;
+      if (!/^[\p{L}\p{N}_-]{3,20}$/u.test(name)) return fail('username_invalid');
+      if (users.some((u) => u.id !== meId && u.username.toLowerCase() === name.toLowerCase())) return fail('username_taken');
+      const avatar = avatarUrl === undefined ? me.avatar_url : avatarUrl;
+      if (avatar && !avatar.startsWith('https://cdn.discordapp.com/') && !avatar.startsWith(`${meId}/`) && !avatar.startsWith('blob:')) {
+        return fail('avatar_invalid');
+      }
+      Object.assign(me, { username: name, avatar_url: avatar });
+    },
+    async uploadAvatar(file) {
+      if (validateUpload(file)) return fail('image_invalid');
+      const path = `${meId}/${crypto.randomUUID()}.png`;
+      if (typeof Blob !== 'undefined' && file instanceof Blob) blobs.set(path, URL.createObjectURL(file));
+      return path;
+    },
+    async removeAvatar() {},
+    async createInvite() {
+      if (guard()) return guard();
+      const active = invites.filter((i) => i.created_by === meId && !i.used_by && !i.revoked_at
+        && now() - new Date(i.created_at) < 7 * day);
+      if (active.length >= 10) return fail('too_many_invites');
+      const pick = () => Array.from({ length: 4 }, () => INVITE_ALPHABET[Math.floor(Math.random() * INVITE_ALPHABET.length)]).join('');
+      const code = `${pick()}-${pick()}`;
+      invites.unshift({ code, created_by: meId, created_at: now().toISOString(), used_by: null, used_at: null, revoked_at: null });
+      return code;
+    },
+    async revokeInvite(code) {
+      const i = invites.find((x) => x.code === code);
+      if (!i || (i.created_by !== meId && members.get(meId) !== 'admin')) return fail('not_allowed');
+      if (!i.used_by && !i.revoked_at) i.revoked_at = now().toISOString();
+    },
+    async myInvites() {
+      if (guard()) return guard();
+      const admin = members.get(meId) === 'admin';
+      return invites.filter((i) => admin || i.created_by === meId).map((i) => ({
+        code: i.code, created_at: i.created_at,
+        expires_at: new Date(new Date(i.created_at).getTime() + 7 * day).toISOString(),
+        created_by_name: nameOf(i.created_by), used_by_name: nameOf(i.used_by), used_at: i.used_at, revoked_at: i.revoked_at,
+      }));
+    },
+    async adminOverview() {
+      if (members.get(meId) !== 'admin') return fail('not_allowed');
+      return users.filter((u) => members.has(u.id) || banned.has(u.id)).map((u) => ({
+        user_id: u.id, username: u.username, role: members.get(u.id) ?? null,
+        invited_by_name: nameOf(invitedBy.get(u.id)), joined_at: '2026-12-01T10:00:00Z', banned: banned.has(u.id),
+      }));
+    },
+    async kickMember(userId) {
+      if (members.get(meId) !== 'admin' || userId === meId) return fail('not_allowed');
+      members.delete(userId);
+      banned.add(userId);
+      for (const i of invites) if (i.created_by === userId && !i.used_by && !i.revoked_at) i.revoked_at = now().toISOString();
+    },
+    async unbanMember(userId) {
+      if (members.get(meId) !== 'admin') return fail('not_allowed');
+      banned.delete(userId);
     },
     async profiles() { return new Map(users.map((u) => [u.id, clone(u)])); },
     subscribe(handlers) {

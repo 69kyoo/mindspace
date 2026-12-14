@@ -1,7 +1,7 @@
 // Left rail: rooms (each a region of the brain, with its colour), new room, you.
 import { html } from 'htm/preact';
 import { useState } from 'preact/hooks';
-import { rooms, currentRoomId, unread, isAdmin, me, profiles } from '../state.js';
+import { rooms, currentRoomId, unread, isAdmin, me, profiles, dialog } from '../state.js';
 import { openRoom, createRoom, deleteRoom, signOut } from '../actions.js';
 import { validateRoomName } from '../../lib/roomName.js';
 import { authErrorMessage } from '../../lib/authErrors.js';
@@ -73,9 +73,15 @@ export function RoomList({ children }) {
       <div class="rail-spacer"></div>
       ${children}
       ${mine && html`
+        <div class="rail-links">
+          <button type="button" class="rail-link" onClick=${() => { dialog.value = 'invites'; }}>Meghívók</button>
+          ${isAdmin.value && html`<button type="button" class="rail-link" onClick=${() => { dialog.value = 'admin'; }}>Tagok</button>`}
+        </div>
         <div class="me-card">
-          <${Avatar} profile=${mine} size=${28} />
-          <span class="me-name">${mine.username}</span>
+          <button type="button" class="me-name-btn" title="Profil" onClick=${() => { dialog.value = 'profile'; }}>
+            <${Avatar} profile=${mine} size=${28} />
+            <span class="me-name">${mine.username}</span>
+          </button>
           <button type="button" class="linklike" onClick=${signOut}>Kilépés</button>
         </div>`}
     </nav>`;

@@ -310,3 +310,20 @@ export async function signOut() {
   await api.signOut();
   location.replace(loginUrl);
 }
+
+// Saves name and/or a new picture. A replaced picture from our own storage is deleted afterwards.
+export async function saveProfile({ username, file, clearAvatar = false }) {
+  const before = S.me.value.avatar_url;
+  let avatarUrl = clearAvatar ? null : before;
+  let uploaded = null;
+  if (file) avatarUrl = uploaded = await api.uploadAvatar(file);
+  try {
+    await api.updateProfile({ username, avatarUrl });
+  } catch (err) {
+    if (uploaded) api.removeAvatar(uploaded).catch(() => {});
+    throw err;
+  }
+  if (before && before !== avatarUrl && !/^https:/.test(before)) api.removeAvatar(before).catch(() => {});
+  S.me.value = { ...S.me.value, username, avatar_url: avatarUrl };
+  S.profiles.value = new Map(S.profiles.value).set(S.me.value.id, { ...S.me.value });
+}

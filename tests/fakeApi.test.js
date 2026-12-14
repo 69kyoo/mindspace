@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFakeApi } from '../assets/js/forum/fakeApi.js';
+import { normalizeInviteCode } from '../assets/js/lib/inviteCode.js';
 
 const firstRoom = async (api) => (await api.listRooms())[0];
 
@@ -149,4 +150,36 @@ test('presence reports who is online and relays typing', async () => {
   api.simulateTyping('r-zene', 'u-anna');
   assert.deepEqual(typing.at(-1), { roomId: 'r-zene', userId: 'u-anna' });
   p.leave();
+});
+
+test('updateProfile validates the name and refuses a taken one (case-insensitive)', async () => {
+  const api = createFakeApi();
+  await assert.rejects(api.updateProfile({ username: 'a b' }), { code: 'username_invalid' });
+  await assert.rejects(api.updateProfile({ username: 'BENCE' }), { code: 'username_taken' });
+  await assert.rejects(api.updateProfile({ username: 'kyoo', avatarUrl: 'https://evil.example/x.png' }), { code: 'avatar_invalid' });
+  await api.updateProfile({ username: 'Kyoo_2' });
+  assert.equal((await api.me()).username, 'Kyoo_2');
+});
+
+test('createInvite returns a valid code listed as active; revoke marks it', async () => {
+  const api = createFakeApi();
+  const code = await api.createInvite();
+  assert.equal(normalizeInviteCode(code), code);
+  let row = (await api.myInvites()).find((i) => i.code === code);
+  assert.deepEqual([row.used_by_name, row.revoked_at], [null, null]);
+  await api.revokeInvite(code);
+  row = (await api.myInvites()).find((i) => i.code === code);
+  assert.ok(row.revoked_at);
+});
+
+test('kick bans the member and revokes their codes; unban lifts the ban', async () => {
+  const api = createFakeApi();
+  await api.kickMember('u-bence');
+  let row = (await api.adminOverview()).find((r) => r.user_id === 'u-bence');
+  assert.deepEqual([row.banned, row.role], [true, null]);
+  assert.ok((await api.myInvites()).filter((i) => i.created_by_name === 'bence').every((i) => i.revoked_at || i.used_at));
+  await assert.rejects(api.kickMember('u-kyoo'), { code: 'not_allowed' });
+  await api.unbanMember('u-bence');
+  // Like the SQL: neither member nor banned → no longer listed (they can rejoin with a new code).
+  assert.equal((await api.adminOverview()).find((r) => r.user_id === 'u-bence'), undefined);
 });

@@ -1,7 +1,7 @@
 // Forum app shell: invite gate, or the chat (rooms rail · timeline · composer).
 import { html } from 'htm/preact';
 import { useEffect } from 'preact/hooks';
-import { phase, currentRoom, drawerOpen, notice, threadParentId, unread, online, typingByRoom } from './state.js';
+import { phase, currentRoom, drawerOpen, notice, threadParentId, unread, online, typingByRoom, dialog } from './state.js';
 import { boot, typing } from './actions.js';
 import { colorFor } from '../lib/colors.js';
 import { InviteGate } from './components/InviteGate.js';
@@ -10,6 +10,9 @@ import { MessageList } from './components/MessageList.js';
 import { Composer } from './components/Composer.js';
 import { ThreadPanel } from './components/ThreadPanel.js';
 import { OnlineList, TypingLine } from './components/OnlineList.js';
+import { ProfileDialog } from './components/ProfileDialog.js';
+import { InvitesPanel } from './components/InvitesPanel.js';
+import { AdminPanel } from './components/AdminPanel.js';
 
 function Chat() {
   const room = currentRoom.value;
@@ -35,6 +38,9 @@ function Chat() {
           : html`<p class="timeline-empty">Hozz létre egy szobát a bal oldalon.</p>`}
       </main>
       <${ThreadPanel} />
+      ${dialog.value === 'profile' && html`<${ProfileDialog} />`}
+      ${dialog.value === 'invites' && html`<${InvitesPanel} />`}
+      ${dialog.value === 'admin' && html`<${AdminPanel} />`}
     </div>`;
 }
 

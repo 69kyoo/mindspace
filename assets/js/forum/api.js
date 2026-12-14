@@ -170,6 +170,58 @@ export const api = {
     };
   },
 
+  // Server validates both (update_profile): name rule + uniqueness, avatar = own storage path or Discord CDN.
+  async updateProfile({ username, avatarUrl }) {
+    const { error } = await supabase.rpc('update_profile', { new_username: username, new_avatar: avatarUrl ?? null });
+    fail(error);
+  },
+
+  async uploadAvatar(file) {
+    if (validateUpload(file)) throw { code: 'image_invalid' };
+    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[file.type];
+    const path = `${await uid()}/${crypto.randomUUID()}.${ext}`;
+    const { error } = await supabase.storage.from('avatars').upload(path, file, { contentType: file.type, upsert: false });
+    fail(error);
+    return path;
+  },
+
+  async removeAvatar(path) {
+    await supabase.storage.from('avatars').remove([path]);
+  },
+
+  async createInvite() {
+    const { data, error } = await supabase.rpc('create_invite');
+    fail(error);
+    return data;
+  },
+
+  async revokeInvite(code) {
+    const { error } = await supabase.rpc('revoke_invite', { code });
+    fail(error);
+  },
+
+  async myInvites() {
+    const { data, error } = await supabase.rpc('my_invites');
+    fail(error);
+    return data;
+  },
+
+  async adminOverview() {
+    const { data, error } = await supabase.rpc('admin_overview');
+    fail(error);
+    return data;
+  },
+
+  async kickMember(userId) {
+    const { error } = await supabase.rpc('kick_member', { target: userId });
+    fail(error);
+  },
+
+  async unbanMember(userId) {
+    const { error } = await supabase.rpc('unban_member', { target: userId });
+    fail(error);
+  },
+
   async profiles() {
     const { data, error } = await supabase.from('profiles').select('id, username, avatar_url');
     fail(error);
