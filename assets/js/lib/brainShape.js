@@ -72,8 +72,17 @@ export function generateBrain(count, seed = 1) {
       const gyri = 1 + 0.06 * Math.sin(9 * theta) * Math.sin(7 * phi);
       const shell = (0.82 + 0.18 * rand()) * gyri;
       x = side * 0.8 + dx * 0.75 * shell;
-      y = dy * 1.0 * shell;
+      y = dy * 0.86 * shell + 0.08;
       z = dz * 1.15 * shell;
+      // temporal lobe: lower middle bulges down and outward
+      if (dy < -0.2 && dz > -0.45 && dz < 0.55) {
+        const k = Math.min(1, (-0.2 - dy) / 0.5) * Math.cos(((dz - 0.05) / 0.5) * 1.57);
+        y -= 0.16 * k;
+        x += side * 0.06 * k;
+      }
+      // frontal lobe tapers underneath, occipital lobe rises at the back
+      if (dz > 0.5 && dy < 0) y += 0.18 * (dz - 0.5) * -dy;
+      if (dz < -0.5) y += 0.06 * (-0.5 - dz);
       if (y < -0.7) y = -0.7 + (y + 0.7) * 0.6; // flatten the base
       // keep the medial wall off the midline (longitudinal fissure)
       if (side * x < 0.07) x = side * (0.07 + rand() * 0.05);
