@@ -21,11 +21,8 @@ alter table public.profiles enable row level security;
 revoke all on table public.profiles from anon, authenticated;
 grant select on table public.profiles to authenticated;
 
+-- Who may read profiles is decided in forum.sql (members and the owner only).
 drop policy if exists "Profiles are visible to signed-in users" on public.profiles;
-create policy "Profiles are visible to signed-in users"
-  on public.profiles for select
-  to authenticated
-  using (true);
 
 drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile"
@@ -87,8 +84,11 @@ begin
     end if;
   end loop;
 
+  -- Avatar URLs are kept only from Discord's CDN (signup metadata is user-controlled).
   insert into public.profiles (id, username, avatar_url)
-  values (new.id, candidate, meta ->> 'avatar_url');
+  values (new.id, candidate,
+          case when meta ->> 'avatar_url' ~ '^https://cdn\.discordapp\.com/[A-Za-z0-9/._-]+$'
+               then meta ->> 'avatar_url' end);
   return new;
 end;
 $$;
