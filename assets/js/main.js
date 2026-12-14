@@ -54,3 +54,11 @@ async function boot() {
 }
 
 export const brainReady = boot();
+
+import('./auth.js')
+  .then(({ initAuth }) => initAuth({ brainReady }))
+  .catch((err) => {
+    console.error('A belépés modul nem töltődött be:', err);
+    document.getElementById('auth-message').textContent =
+      'Nem sikerült betölteni a belépést. Frissítsd az oldalt.';
+  });
