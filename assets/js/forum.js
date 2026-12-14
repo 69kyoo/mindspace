@@ -25,7 +25,7 @@ async function startBackground() {
   try {
     const { startBrain } = await import('./brain.js');
     if (!startBrain(document.getElementById('brain'), {
-      budget: innerWidth >= 900 ? 14000 : 8000, spine: true, layout: 'right',
+      budget: innerWidth >= 900 ? 22000 : 12000, skeleton: true, layout: 'right',
     })) document.body.classList.add('no-webgl');
   } catch {
     document.body.classList.add('no-webgl');

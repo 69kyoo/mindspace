@@ -48,26 +48,3 @@ test('scatter points lie on a 6..9 radius shell', () => {
   }
 });
 
-test('generateSpine: deterministic column of vertebrae hanging below the brain stem', async () => {
-  const { generateSpine, SPINE } = await import('../assets/js/lib/brainShape.js');
-  const a = generateSpine(3000, 7);
-  const b = generateSpine(3000, 7);
-  assert.equal(a.positions.length, 9000);
-  assert.deepEqual(a.positions, b.positions);
-  let minY = Infinity, maxY = -Infinity, maxX = 0;
-  for (let i = 0; i < 3000; i++) {
-    const x = a.positions[3 * i], y = a.positions[3 * i + 1];
-    minY = Math.min(minY, y); maxY = Math.max(maxY, y); maxX = Math.max(maxX, Math.abs(x));
-  }
-  assert.ok(maxY <= SPINE.top + 0.05, `starts under the stem (${maxY})`);
-  assert.ok(minY <= SPINE.bottom + 0.15 && minY >= SPINE.bottom - 0.3, `reaches the bottom (${minY})`);
-  assert.ok(maxX < 0.6, `stays narrow (${maxX})`);
-  for (const c of a.colors) assert.ok(c >= 0 && c <= 1);
-});
-
-test('generateSpine: every vertebra gets points (no gaps in the column)', async () => {
-  const { generateSpine, SPINE } = await import('../assets/js/lib/brainShape.js');
-  const { vertebra } = generateSpine(3000, 7);
-  const seen = new Set(vertebra.filter((v) => v !== 255));
-  assert.equal(seen.size, SPINE.vertebrae);
-});

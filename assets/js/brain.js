@@ -5,7 +5,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { generateBrain, generateSpine, SPINE } from './lib/brainShape.js';
+import { generateBrain } from './lib/brainShape.js';
+import { generateSkeleton, SKELETON } from './lib/skeleton.js';
 import { pointBudget } from './lib/pointBudget.js';
 
 const ASSEMBLE_SECONDS = 3.2;
@@ -21,6 +22,7 @@ const vertexShader = /* glsl */ `
   uniform float uMouseStrength;
   attribute vec3 aScatter;
   attribute float aRand;
+  attribute float aScale;
   varying vec3 vColor;
   varying float vAlpha;
 
@@ -44,7 +46,7 @@ const vertexShader = /* glsl */ `
     gl_Position = projectionMatrix * mv;
 
     float twinkle = 0.75 + 0.25 * sin(uTime * (1.5 + aRand * 2.5) + aRand * 90.0);
-    gl_PointSize = uSize * uPixelRatio * (0.6 + aRand * 0.8) * (1.0 + push * 1.5) / -mv.z;
+    gl_PointSize = uSize * aScale * uPixelRatio * (0.6 + aRand * 0.8) * (1.0 + push * 1.5) / -mv.z;
 
     vColor = color * (1.0 + push * 1.2);
     vAlpha = twinkle * mix(0.3, 1.0, p);
@@ -72,8 +74,8 @@ function webglAvailable() {
 
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {{ onProgress?: (p: number) => void, budget?: number, spine?: boolean, layout?: 'panel' | 'right' }} [opts]
- *   spine: a spinal column hangs from the brain stem. layout 'right': the whole figure sits,
+ * @param {{ onProgress?: (p: number) => void, budget?: number, skeleton?: boolean, layout?: 'panel' | 'right' }} [opts]
+ *   skeleton: a standing human skeleton forms around the brain (the brain in its skull). layout 'right': the whole figure sits,
  *   fully visible, in the right part of the screen (forum); 'panel' (default): beside #auth-panel.
  * @returns {{ flyThrough(): Promise<void>, dispose(): void, counts: number[], pointCount: number } | null}
  */
@@ -96,16 +98,16 @@ export function startBrain(canvas, opts = {}) {
   const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 100);
   camera.position.set(0, 0.1, CAMERA_Z);
 
-  const spineCount = opts.spine ? Math.round(count * 0.28) : 0;
-  const brainCount = count - spineCount;
+  const boneCount = opts.skeleton ? Math.round(count * 0.72) : 0;
+  const brainCount = count - boneCount;
   const brain = generateBrain(brainCount, 20261214);
   const all = { positions: brain.positions, colors: brain.colors, scatter: brain.scatter };
-  if (spineCount) {
-    const spine = generateSpine(spineCount, 20261215);
+  if (boneCount) {
+    const bones = generateSkeleton(boneCount, 20261215);
     for (const key of ['positions', 'colors', 'scatter']) {
       const joined = new Float32Array(3 * count);
       joined.set(brain[key]);
-      joined.set(spine[key], 3 * brainCount);
+      joined.set(bones[key], 3 * brainCount);
       all[key] = joined;
     }
   }
@@ -119,11 +121,15 @@ export function startBrain(canvas, opts = {}) {
     rand[i] = s - Math.floor(s);
   }
   geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
+  // with a skeleton the small brain keeps fine points (so its colours don't melt into white)
+  const scale = new Float32Array(count).fill(1);
+  if (boneCount) scale.fill(0.32, 0, brainCount);
+  geometry.setAttribute('aScale', new THREE.BufferAttribute(scale, 1));
 
   const uniforms = {
     uTime: { value: 0 },
     uAssemble: { value: reducedMotion ? 1 : 0 },
-    uSize: { value: count > 15000 ? 10 : 15 },
+    uSize: { value: 0 },
     uPixelRatio: { value: pixelRatio },
     uMouse: { value: new THREE.Vector3(99, 99, 99) },
     uMouseStrength: { value: 0 },
@@ -133,12 +139,17 @@ export function startBrain(canvas, opts = {}) {
     vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const points = new THREE.Points(geometry, material);
-  points.rotation.set(0.08, BASE_YAW, 0);
-  // with a spine the figure runs from the brain top (y 1.1) to the spine's end: centre it
-  const top = 1.1, bottom = spineCount ? SPINE.bottom : -1.1;
+  // the rig turns the whole figure about its own centre; the brain stays at the points' origin
+  const rig = new THREE.Group();
+  const baseYaw = boneCount ? -0.45 : BASE_YAW; // skeleton: three-quarter view, facing the chat
+  rig.rotation.set(0.04, baseYaw, 0);
+  const top = boneCount ? SKELETON.top : 1.1, bottom = boneCount ? SKELETON.bottom : -1.1;
+  const halfH = (top - bottom) / 2, halfW = boneCount ? SKELETON.halfWidth : 1.6;
   points.position.y = -(top + bottom) / 2;
-  const halfH = (top - bottom) / 2;
-  scene.add(points);
+  rig.add(points);
+  scene.add(rig);
+  const baseSize = boneCount ? 13 : count > 15000 ? 10 : 15;
+  uniforms.uSize.value = baseSize;
 
   // faint synapses between nearby points; fade in once the brain has formed
   const synapses = buildSynapses(brain.positions, brainCount, Math.round(brainCount / 90));
@@ -172,7 +183,9 @@ export function startBrain(canvas, opts = {}) {
       const free = desktop ? 0.4 : 1;
       camera.setViewOffset(w, h, desktop ? -(w * (1 - free)) / 2 : 0, 0, w, h);
       camera.updateProjectionMatrix();
-      fitZ = Math.max(CAMERA_Z, 1.75 / (tan * camera.aspect * free * 0.78), halfH / (tan * 0.8));
+      fitZ = Math.max(CAMERA_Z, halfW / (tan * camera.aspect * free * 0.8), halfH / (tan * 0.84));
+      // far away points would shrink to nothing: grow them with the distance
+      uniforms.uSize.value = baseSize * Math.max(1, fitZ / 8.5);
       if (!fly) camera.position.z = fitZ;
       if (reducedMotion) render();
       return;
@@ -204,7 +217,7 @@ export function startBrain(canvas, opts = {}) {
     ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     tiltX = ndc.x; tiltY = ndc.y;
     raycaster.setFromCamera(ndc, camera);
-    sphere.center.copy(points.position);
+    points.getWorldPosition(sphere.center);
     pointerActive = !!raycaster.ray.intersectSphere(sphere, hit);
     if (pointerActive) uniforms.uMouse.value.copy(points.worldToLocal(hit.clone()));
   }
@@ -234,9 +247,9 @@ export function startBrain(canvas, opts = {}) {
     synapses.material.opacity = Math.max(0, (uniforms.uAssemble.value - 0.85) / 0.15) * 0.05;
 
     yaw += dt * 0.11;
-    points.rotation.y = BASE_YAW + Math.sin(yaw) * 0.35 + tiltX * 0.25;
-    points.rotation.x += ((0.08 - tiltY * 0.1) - points.rotation.x) * 0.03;
-    points.rotation.z += ((tiltX * 0.05) - points.rotation.z) * 0.03;
+    rig.rotation.y = baseYaw + Math.sin(yaw) * 0.35 + tiltX * 0.25;
+    rig.rotation.x += (((boneCount ? 0.04 : 0.08) - tiltY * (boneCount ? 0.04 : 0.1)) - rig.rotation.x) * 0.03;
+    rig.rotation.z += ((tiltX * (boneCount ? 0.02 : 0.05)) - rig.rotation.z) * 0.03;
     const target = pointerActive ? 1 : 0;
     uniforms.uMouseStrength.value += (target - uniforms.uMouseStrength.value) * 0.08;
 
