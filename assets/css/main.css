@@ -94,6 +94,8 @@ button, input { font: inherit; color: inherit; }
 .form { display: flex; flex-direction: column; gap: 10px; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field[hidden] { display: none; }
+.field .hint { font-size: 11px; color: var(--faint); line-height: 1.4; }
+.field-invite input { letter-spacing: 0.12em; text-transform: uppercase; }
 .field span { font-size: 12px; color: var(--dim); }
 .field input {
   background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line);

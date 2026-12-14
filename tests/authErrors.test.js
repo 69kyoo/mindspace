@@ -23,3 +23,19 @@ test('network errors from every browser map to the connection message', () => {
   assert.equal(authErrorMessage({ name: 'AuthRetryableFetchError', message: '{}' }), NET);
   assert.equal(authErrorMessage({ status: 0, message: '' }), NET);
 });
+
+test('forum codes map to Hungarian', () => {
+  assert.equal(authErrorMessage({ code: 'invite_invalid' }), 'Ez a meghívókód érvénytelen vagy lejárt.');
+  assert.equal(authErrorMessage({ code: 'banned' }), 'Ezt a fiókot kitiltották.');
+  assert.equal(authErrorMessage({ code: 'already_member' }), 'Már tag vagy.');
+  assert.equal(authErrorMessage({ code: 'too_many_invites' }), 'Túl sok aktív meghívód van. Vond vissza a régieket.');
+  assert.equal(authErrorMessage({ code: 'username_invalid' }), 'A név 3–20 karakter: betű, szám, _ vagy -.');
+  assert.equal(authErrorMessage({ code: 'avatar_invalid' }), 'Ez a profilkép nem használható.');
+  assert.equal(authErrorMessage({ code: 'not_member' }), 'Ehhez meghívó kell.');
+  assert.equal(authErrorMessage({ code: 'not_allowed' }), 'Ehhez nincs jogod.');
+});
+
+test('database exceptions carry our code in the message (PostgREST P0001)', () => {
+  assert.equal(authErrorMessage({ code: 'P0001', message: 'invite_invalid' }), 'Ez a meghívókód érvénytelen vagy lejárt.');
+  assert.equal(authErrorMessage({ code: 'P0001', message: 'something else' }), 'Valami hiba történt. Próbáld újra.');
+});

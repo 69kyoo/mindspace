@@ -2,6 +2,8 @@
 import { supabase, isConfigured, lobbyUrl } from './supabaseClient.js';
 import { validateUsername, validateEmail, validatePassword } from './lib/validation.js';
 import { authErrorMessage } from './lib/authErrors.js';
+import { normalizeInviteCode } from './lib/inviteCode.js';
+import { savePendingInvite } from './lib/pendingInvite.js';
 
 const NOT_CONFIGURED = 'A szerver még nincs beállítva. Próbáld később.';
 
@@ -10,6 +12,8 @@ export function initAuth({ brainReady }) {
   const tabLogin = document.getElementById('tab-login');
   const tabRegister = document.getElementById('tab-register');
   const usernameField = form.querySelector('.field-username');
+  const inviteField = document.querySelector('.field-invite');
+  const inviteInput = inviteField.querySelector('input');
   const passwordInput = form.elements.password;
   const submit = document.getElementById('submit-btn');
   const discord = document.getElementById('discord-btn');
@@ -34,10 +38,30 @@ export function initAuth({ brainReady }) {
     tabLogin.setAttribute('aria-selected', String(next === 'login'));
     tabRegister.setAttribute('aria-selected', String(next === 'register'));
     usernameField.hidden = next !== 'register';
+    inviteField.hidden = next !== 'register';
+    discord.querySelector('span').textContent = next === 'register' ? 'Regisztráció Discorddal' : 'Belépés Discorddal';
     passwordInput.autocomplete = next === 'register' ? 'new-password' : 'current-password';
     submit.textContent = next === 'register' ? 'Fiók létrehozása' : 'Belépés';
     for (const input of form.elements) input.removeAttribute?.('aria-invalid');
     say('');
+  }
+
+  // Register mode: the code must be well-formed and still valid before anything else happens.
+  // Returns the normalized code, or null after showing why not.
+  async function checkInvite() {
+    const code = normalizeInviteCode(inviteInput.value);
+    if (!code) {
+      invalid(inviteInput, 'A meghívókód 8 karakter, pl. ABCD-EFGH.');
+      return null;
+    }
+    const { data: valid, error } = await supabase.rpc('check_invite', { code });
+    if (error) throw error;
+    if (!valid) {
+      invalid(inviteInput, authErrorMessage({ code: 'invite_invalid' }));
+      return null;
+    }
+    inviteInput.value = code;
+    return code;
   }
 
   function setBusy(on) {
@@ -75,7 +99,18 @@ export function initAuth({ brainReady }) {
   discord.addEventListener('click', async () => {
     if (busy) return;
     if (!isConfigured) return say(NOT_CONFIGURED);
+    inviteInput.removeAttribute('aria-invalid');
     setBusy(true);
+    if (mode === 'register') {
+      try {
+        const code = await checkInvite();
+        if (!code) return setBusy(false);
+        savePendingInvite(localStorage, code);
+      } catch (err) {
+        setBusy(false);
+        return say(authErrorMessage(err));
+      }
+    }
     say('Átirányítás a Discordra…', true);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'discord',
@@ -97,6 +132,7 @@ export function initAuth({ brainReady }) {
     const username = form.elements.username.value.trim();
 
     if (mode === 'register') {
+      if (!normalizeInviteCode(inviteInput.value)) return invalid(inviteInput, 'A meghívókód 8 karakter, pl. ABCD-EFGH.');
       const u = validateUsername(username);
       if (u) return invalid(form.elements.username, u);
     }
@@ -110,6 +146,8 @@ export function initAuth({ brainReady }) {
     say('');
     try {
       if (mode === 'register') {
+        const code = await checkInvite();
+        if (!code) return setBusy(false);
         const { data: free, error: rpcError } = await supabase.rpc('username_available', { name: username });
         if (rpcError) throw rpcError;
         if (!free) {
@@ -120,6 +158,8 @@ export function initAuth({ brainReady }) {
           email, password, options: { data: { username } },
         });
         if (error) throw error;
+        // The forum redeems it right after sign-in (also covers a failed redeem here).
+        savePendingInvite(localStorage, code);
         // With email confirmation on, Supabase returns no session and an empty identities list
         // for an address that already exists.
         if (!data.session) {
