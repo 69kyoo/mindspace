@@ -10,7 +10,11 @@ const loginUrl = new URL('index.html', location.href).href;
 async function pickApi() {
   if (params.has('demo')) {
     const { createFakeApi } = await import('./forum/fakeApi.js');
-    return (window.mindspaceDemo = createFakeApi({ member: !params.has('guest') }));
+    const demo = (window.mindspaceDemo = createFakeApi({ member: !params.has('guest') }));
+    // A little life in the demo: someone types, a message lands in another room.
+    setTimeout(() => demo.simulateTyping('r-altalanos', 'u-bence'), 2500);
+    setTimeout(() => demo.simulateIncoming('r-zene', 'u-anna', 'ezt hallgassátok meg 🎧'), 5000);
+    return demo;
   }
   const { isConfigured } = await import('./supabaseClient.js');
   if (!isConfigured) location.replace(loginUrl);

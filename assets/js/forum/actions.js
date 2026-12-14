@@ -8,6 +8,9 @@ let api;
 let loginUrl = 'index.html';
 let unsubscribe = null;
 let subscribedOnce = false;
+let presence = null;
+const lastMarked = new Map();   // roomId → last id sent to markRead
+const counted = new Set();      // message ids already counted as unread
 
 export const getApi = () => api;
 
@@ -67,6 +70,13 @@ async function enterChat() {
     onRoom: applyRoom,
     onStatus,
   });
+  presence?.leave();
+  presence = api.presence({
+    me: S.me.value,
+    onSync: (list) => { S.online.value = list; },
+    onTyping: showTyping,
+  });
+  api.unreadCounts().then((u) => { S.unread.value = u; }).catch(() => {});
   S.phase.value = 'chat';
   const fromHash = new URLSearchParams(location.hash.slice(1)).get('r');
   const first = rooms.find((r) => r.id === fromHash) ?? rooms[0];
@@ -90,6 +100,49 @@ export function openRoom(id) {
   S.threadParentId.value = null;
   history.replaceState(null, '', `#r=${id}`);
   if (!S.messagesByRoom.value[id]) loadLatest(id);
+}
+
+// Called when the newest message of the open room is on screen.
+export function seen(roomId) {
+  const list = S.messagesByRoom.value[roomId];
+  const last = list?.at(-1);
+  if (!last || document.visibilityState !== 'visible') return;
+  if ((S.unread.value.get(roomId) ?? 0) !== 0) S.unread.value = new Map(S.unread.value).set(roomId, 0);
+  if ((lastMarked.get(roomId) ?? 0) >= last.id) return;
+  lastMarked.set(roomId, last.id);
+  api.markRead(roomId, last.id).catch(() => lastMarked.delete(roomId));
+}
+
+let lastTypingSent = 0;
+export function typing() {
+  const now = Date.now();
+  if (now - lastTypingSent < 2000 || !S.currentRoomId.value) return;
+  lastTypingSent = now;
+  presence?.typing(S.currentRoomId.value);
+}
+
+const typingTimers = new Map();
+function showTyping({ roomId, userId }) {
+  if (userId === S.me.value?.id) return;
+  const name = S.profiles.value.get(userId)?.username;
+  if (!name) return;
+  const key = `${roomId}/${name}`;
+  clearTimeout(typingTimers.get(key));
+  const cur = S.typingByRoom.value[roomId] ?? [];
+  if (!cur.includes(name)) S.typingByRoom.value = { ...S.typingByRoom.value, [roomId]: [...cur, name] };
+  typingTimers.set(key, setTimeout(() => {
+    S.typingByRoom.value = { ...S.typingByRoom.value, [roomId]: (S.typingByRoom.value[roomId] ?? []).filter((n) => n !== name) };
+  }, 4000));
+}
+
+function countUnread(msg) {
+  if (msg.parent_id != null || msg.deleted || msg.user_id === S.me.value?.id) return;
+  if (counted.has(msg.id) || msg.id <= (lastMarked.get(msg.room_id) ?? 0)) return;
+  const known = S.messagesByRoom.value[msg.room_id]?.some((m) => m.id === msg.id);
+  if (known) return;
+  counted.add(msg.id);
+  const viewing = msg.room_id === S.currentRoomId.value && document.visibilityState === 'visible';
+  if (!viewing) S.unread.value = new Map(S.unread.value).set(msg.room_id, (S.unread.value.get(msg.room_id) ?? 0) + 1);
 }
 
 export async function loadLatest(roomId) {
@@ -203,6 +256,7 @@ function bumpReplies(parentId) {
 
 export function applyMessage(msg) {
   if (!S.profiles.value.has(msg.user_id)) refreshProfiles();
+  countUnread(msg);
   if (msg.parent_id == null) {
     if (S.messagesByRoom.value[msg.room_id]) setRoomMessages(msg.room_id, (cur) => mergeMessage(cur, msg));
   } else {
@@ -252,6 +306,7 @@ export async function deleteRoom(id) {
 
 export async function signOut() {
   unsubscribe?.();
+  presence?.leave();
   await api.signOut();
   location.replace(loginUrl);
 }

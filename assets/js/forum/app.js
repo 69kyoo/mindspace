@@ -1,32 +1,37 @@
 // Forum app shell: invite gate, or the chat (rooms rail · timeline · composer).
 import { html } from 'htm/preact';
 import { useEffect } from 'preact/hooks';
-import { phase, currentRoom, drawerOpen, notice, threadParentId } from './state.js';
-import { boot } from './actions.js';
+import { phase, currentRoom, drawerOpen, notice, threadParentId, unread, online, typingByRoom } from './state.js';
+import { boot, typing } from './actions.js';
 import { colorFor } from '../lib/colors.js';
 import { InviteGate } from './components/InviteGate.js';
 import { RoomList } from './components/RoomList.js';
 import { MessageList } from './components/MessageList.js';
 import { Composer } from './components/Composer.js';
 import { ThreadPanel } from './components/ThreadPanel.js';
+import { OnlineList, TypingLine } from './components/OnlineList.js';
 
 function Chat() {
   const room = currentRoom.value;
+  const total = [...unread.value.values()].reduce((a, b) => a + b, 0);
+  useEffect(() => { document.title = total ? `(${total}) mindspace` : 'mindspace'; }, [total]);
   return html`
     <div class=${`shell${drawerOpen.value ? ' drawer-open' : ''}${threadParentId.value ? ' has-thread' : ''}`}>
-      <${RoomList} />
+      <${RoomList}><${OnlineList} /></${RoomList}>
       <button type="button" class="scrim" aria-label="Szobalista bezárása" onClick=${() => { drawerOpen.value = false; }}></button>
       <main class="chat" style=${room ? `--room:${colorFor(room.id)}` : ''}>
         <header class="chat-head">
           <button type="button" class="menu-btn" aria-label="Szobák" aria-expanded=${drawerOpen.value}
             onClick=${() => { drawerOpen.value = !drawerOpen.value; }}>☰</button>
           <h1 class="chat-title">${room ? room.name : 'Nincs még szoba'}</h1>
+          <span class="chat-head-meta"><i class="live-dot"></i>${online.value.length} bent</span>
         </header>
         ${notice.value && html`<p class="notice" role="status">${notice.value}</p>`}
         ${room
           ? html`
             <${MessageList} roomId=${room.id} />
-            <${Composer} key=${room.id} placeholder=${`Üzenet ide: ${room.name}`} />`
+            <${TypingLine} names=${typingByRoom.value[room.id]} />
+            <${Composer} key=${room.id} placeholder=${`Üzenet ide: ${room.name}`} onTyping=${typing} />`
           : html`<p class="timeline-empty">Hozz létre egy szobát a bal oldalon.</p>`}
       </main>
       <${ThreadPanel} />

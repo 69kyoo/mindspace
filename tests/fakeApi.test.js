@@ -126,3 +126,27 @@ test('uploadImage validates type and size, returns a path in my folder', async (
   const path = await api.uploadImage(room.id, { type: 'image/png', size: 100, name: 'a.png' });
   assert.match(path, new RegExp(`^${room.id}/u-kyoo/[0-9a-f-]{36}\\.png$`));
 });
+
+test('unread: after markRead only new top-level messages from others count', async () => {
+  const api = createFakeApi();
+  const room = await firstRoom(api);
+  const latest = (await api.listMessages(room.id, { limit: 1 }))[0];
+  await api.markRead(room.id, latest.id);
+  assert.equal((await api.unreadCounts()).get(room.id) ?? 0, 0);
+  api.simulateIncoming(room.id, 'u-bence', 'új');
+  await api.sendMessage({ roomId: room.id, body: 'saját' });
+  const parent = latest.id;
+  api.simulateIncoming(room.id, 'u-anna', 'szálban', parent);
+  assert.equal((await api.unreadCounts()).get(room.id), 1);
+});
+
+test('presence reports who is online and relays typing', async () => {
+  const api = createFakeApi();
+  const synced = [];
+  const typing = [];
+  const p = api.presence({ onSync: (list) => synced.push(list), onTyping: (t) => typing.push(t) });
+  assert.ok(synced.at(-1).some((u) => u.id === 'u-kyoo'));
+  api.simulateTyping('r-zene', 'u-anna');
+  assert.deepEqual(typing.at(-1), { roomId: 'r-zene', userId: 'u-anna' });
+  p.leave();
+});

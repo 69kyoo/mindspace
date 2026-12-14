@@ -42,6 +42,8 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
   for (let i = 0; i < 6; i++) push('r-zene', users[(i + 1) % 3].id, LINES[(i + 3) % LINES.length], {}, start + i * 3600e3);
 
   const reactions = [];
+  const reads = new Map();
+  const presenceSubs = new Set();
   const blobs = new Map(); // demo image path → object URL
   const subs = new Set();
   const emit = (kind, payload) => { for (const s of subs) s[kind]?.(clone(payload)); };
@@ -149,6 +151,26 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
       return path;
     },
     async removeImage() {},
+    async markRead(roomId, lastId) {
+      reads.set(roomId, Math.max(reads.get(roomId) ?? 0, lastId));
+    },
+    async unreadCounts() {
+      const counts = new Map();
+      for (const m of messages) {
+        if (m.parent_id != null || m.deleted || m.user_id === meId) continue;
+        if (m.id > (reads.get(m.room_id) ?? 0)) counts.set(m.room_id, (counts.get(m.room_id) ?? 0) + 1);
+      }
+      return counts;
+    },
+    presence({ onSync, onTyping }) {
+      const sub = { onSync, onTyping };
+      presenceSubs.add(sub);
+      onSync?.(users.filter((u) => u.id !== 'u-anna').map(({ id, username }) => ({ id, username })));
+      return { typing() {}, leave: () => presenceSubs.delete(sub) };
+    },
+    simulateTyping(roomId, userId = 'u-bence') {
+      for (const s of presenceSubs) s.onTyping?.({ roomId, userId });
+    },
     async profiles() { return new Map(users.map((u) => [u.id, clone(u)])); },
     subscribe(handlers) {
       subs.add(handlers);
@@ -157,8 +179,8 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
     async imageUrl(path) { return blobs.get(path) ?? path; },
     async signOut() {},
     // Demo helper: a message "from someone else", as if it arrived live.
-    simulateIncoming(roomId, userId = 'u-bence', body = 'na, mi újság?') {
-      emit('onMessage', push(roomId, userId, body));
+    simulateIncoming(roomId, userId = 'u-bence', body = 'na, mi újság?', parentId = null) {
+      emit('onMessage', push(roomId, userId, body, { parent_id: parentId }));
     },
   };
 }

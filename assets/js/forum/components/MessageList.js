@@ -3,7 +3,7 @@
 import { html } from 'htm/preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { messagesByRoom, olderLeft } from '../state.js';
-import { loadOlder } from '../actions.js';
+import { loadOlder, seen } from '../actions.js';
 import { sameDay, dayLabel } from '../../lib/time.js';
 import { Message } from './Message.js';
 
@@ -27,11 +27,19 @@ export function MessageList({ roomId }) {
     } else if (pinned.current) {
       el.scrollTop = el.scrollHeight;
     }
+    if (pinned.current) seen(roomId);
   }, [list, roomId]);
+
+  useEffect(() => {
+    const onVisible = () => pinned.current && seen(roomId);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [roomId]);
 
   function onScroll() {
     const el = box.current;
     pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (pinned.current) seen(roomId);
     if (el.scrollTop < 160 && olderLeft.value[roomId] && !loading.current) {
       loading.current = true;
       restoreFrom.current = el.scrollHeight;

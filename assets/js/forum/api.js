@@ -140,6 +140,36 @@ export const api = {
     await supabase.storage.from('chat').remove([path]);
   },
 
+  async markRead(roomId, lastId) {
+    const { error } = await supabase.rpc('mark_read', { room: roomId, last_id: lastId });
+    fail(error);
+  },
+
+  async unreadCounts() {
+    const { data, error } = await supabase.rpc('unread_counts');
+    fail(error);
+    return new Map(data.map((r) => [r.room_id, r.unread]));
+  },
+
+  // Who is online (presence) and who is typing (broadcast), on a members-only private channel.
+  presence({ me, onSync, onTyping }) {
+    const ch = supabase.channel('forum-presence', {
+      config: { private: true, presence: { key: me.id }, broadcast: { self: false } },
+    });
+    ch.on('presence', { event: 'sync' }, () => {
+      const state = ch.presenceState();
+      onSync?.(Object.values(state).map((metas) => metas[0]).filter(Boolean).map(({ id, username }) => ({ id, username })));
+    });
+    ch.on('broadcast', { event: 'typing' }, ({ payload }) => onTyping?.(payload));
+    supabase.realtime.setAuth().then(() => ch.subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') await ch.track({ id: me.id, username: me.username });
+    }));
+    return {
+      typing: (roomId) => ch.send({ type: 'broadcast', event: 'typing', payload: { roomId, userId: me.id } }),
+      leave: () => supabase.removeChannel(ch),
+    };
+  },
+
   async profiles() {
     const { data, error } = await supabase.from('profiles').select('id, username, avatar_url');
     fail(error);
