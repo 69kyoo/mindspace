@@ -63,6 +63,7 @@ async function enterChat() {
   unsubscribe = api.subscribe({
     onMessage: applyMessage,
     onMessageDelete: dropMessage,
+    onReaction: applyReaction,
     onRoom: applyRoom,
     onStatus,
   });
@@ -94,6 +95,7 @@ export function openRoom(id) {
 export async function loadLatest(roomId) {
   try {
     const list = await api.listMessages(roomId, { limit: 50 });
+    hydrate(list);
     const had = S.messagesByRoom.value[roomId];
     setRoomMessages(roomId, (cur) => list.reduce(mergeMessage, cur));
     if (!had) S.olderLeft.value = { ...S.olderLeft.value, [roomId]: list.length === 50 };
@@ -106,23 +108,107 @@ export async function loadOlder(roomId) {
   const cur = S.messagesByRoom.value[roomId] ?? [];
   if (!cur.length) return;
   const list = await api.listMessages(roomId, { before: cur[0].id, limit: 50 });
+  hydrate(list);
   setRoomMessages(roomId, (c) => list.reduce(mergeMessage, c));
   S.olderLeft.value = { ...S.olderLeft.value, [roomId]: list.length === 50 };
 }
 
-export async function send(body, { parentId = null, imagePath = null } = {}) {
+// Reactions and reply counts for a page of messages (fire and forget).
+function hydrate(list) {
+  const ids = list.map((m) => m.id);
+  if (!ids.length) return;
+  api.listReactions(ids).then((rows) => {
+    const next = new Map(S.reactionsByMessage.value);
+    for (const id of ids) next.set(id, rows.filter((r) => r.message_id === id));
+    S.reactionsByMessage.value = next;
+  }).catch(() => {});
+  const parents = list.filter((m) => m.parent_id == null).map((m) => m.id);
+  api.replyCounts(parents).then((counts) => {
+    const next = new Map(S.replyCountByMessage.value);
+    for (const id of parents) next.set(id, counts.get(id) ?? 0);
+    S.replyCountByMessage.value = next;
+  }).catch(() => {});
+}
+
+// Uploads the image first (if any), then posts. A failed post removes the orphan upload.
+export async function send(body, { parentId = null, file = null } = {}) {
   const roomId = S.currentRoomId.value;
-  const msg = await api.sendMessage({ roomId, body, parentId, imagePath });
-  applyMessage(msg);
-  return msg;
+  const imagePath = file ? await api.uploadImage(roomId, file) : null;
+  try {
+    const msg = await api.sendMessage({ roomId, body, parentId, imagePath });
+    applyMessage(msg);
+    return msg;
+  } catch (err) {
+    if (imagePath) api.removeImage(imagePath).catch(() => {});
+    throw err;
+  }
+}
+
+export async function edit(id, body) {
+  applyMessage(await api.editMessage(id, body));
+}
+
+export async function remove(msg) {
+  await api.deleteMessage(msg.id);
+  // The realtime echo will confirm; apply now so it feels instant.
+  if (S.replyCountByMessage.value.get(msg.id)) applyMessage({ ...msg, deleted: true, body: '', image_path: null });
+  else dropMessage(msg.id);
+  if (S.threadParentId.value === msg.id && !S.replyCountByMessage.value.get(msg.id)) closeThread();
+}
+
+export async function toggleReaction(messageId, emoji) {
+  const myId = S.me.value.id;
+  const rows = S.reactionsByMessage.value.get(messageId) ?? [];
+  const mine = rows.some((r) => r.user_id === myId && r.emoji === emoji);
+  const row = { message_id: messageId, user_id: myId, emoji };
+  applyReaction({ type: mine ? 'DELETE' : 'INSERT', row });
+  try {
+    if (mine) await api.unreact(messageId, emoji);
+    else await api.react(messageId, emoji);
+  } catch (err) {
+    applyReaction({ type: mine ? 'INSERT' : 'DELETE', row }); // undo
+    S.notice.value = authErrorMessage(err);
+  }
+}
+
+function applyReaction({ type, row }) {
+  const rows = S.reactionsByMessage.value.get(row.message_id) ?? [];
+  const same = (r) => r.user_id === row.user_id && r.emoji === row.emoji;
+  let next;
+  if (type === 'DELETE') next = rows.filter((r) => !same(r));
+  else if (rows.some(same)) return;
+  else next = [...rows, row];
+  S.reactionsByMessage.value = new Map(S.reactionsByMessage.value).set(row.message_id, next);
+}
+
+export async function openThread(parentId) {
+  S.threadParentId.value = parentId;
+  S.threadMessages.value = [];
+  const list = await api.listMessages(S.currentRoomId.value, { parentId });
+  if (S.threadParentId.value !== parentId) return;
+  S.threadMessages.value = list;
+  hydrate(list);
+}
+
+export function closeThread() {
+  S.threadParentId.value = null;
+  S.threadMessages.value = [];
+}
+
+function bumpReplies(parentId) {
+  api.replyCounts([parentId]).then((counts) => {
+    S.replyCountByMessage.value = new Map(S.replyCountByMessage.value).set(parentId, counts.get(parentId) ?? 0);
+  }).catch(() => {});
 }
 
 export function applyMessage(msg) {
   if (!S.profiles.value.has(msg.user_id)) refreshProfiles();
   if (msg.parent_id == null) {
     if (S.messagesByRoom.value[msg.room_id]) setRoomMessages(msg.room_id, (cur) => mergeMessage(cur, msg));
-  } else if (S.threadParentId.value === msg.parent_id) {
-    S.threadMessages.value = mergeMessage(S.threadMessages.value, msg);
+  } else {
+    const isNew = !S.threadMessages.value.some((m) => m.id === msg.id);
+    if (S.threadParentId.value === msg.parent_id) S.threadMessages.value = mergeMessage(S.threadMessages.value, msg);
+    if (isNew) bumpReplies(msg.parent_id);
   }
 }
 
@@ -130,7 +216,9 @@ function dropMessage(id) {
   const next = {};
   for (const [roomId, list] of Object.entries(S.messagesByRoom.value)) next[roomId] = removeMessage(list, id);
   S.messagesByRoom.value = next;
+  const reply = S.threadMessages.value.find((m) => m.id === id);
   S.threadMessages.value = removeMessage(S.threadMessages.value, id);
+  if (reply) bumpReplies(reply.parent_id);
 }
 
 let profilesInFlight = null;

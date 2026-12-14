@@ -45,3 +45,7 @@ test('room and message codes map to Hungarian', () => {
   assert.equal(authErrorMessage({ code: 'room_invalid' }), 'A szoba neve 2–24 karakter: betű, szám, szóköz, _ vagy -.');
   assert.equal(authErrorMessage({ code: 'message_too_long' }), 'Az üzenet legfeljebb 4000 karakter lehet.');
 });
+
+test('image_invalid maps to Hungarian', () => {
+  assert.equal(authErrorMessage({ code: 'image_invalid' }), 'Csak kép küldhető (PNG, JPG, GIF, WEBP), legfeljebb 5 MB.');
+});

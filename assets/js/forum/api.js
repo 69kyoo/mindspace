@@ -1,6 +1,7 @@
 // The only module that talks to Supabase. Every method throws {code, message} on failure
 // so authErrorMessage() can explain it in Hungarian. Shapes match fakeApi.js.
 import { supabase } from '../supabaseClient.js';
+import { validateUpload } from '../lib/upload.js';
 
 const PG_CODES = { '23505': 'duplicate', '23514': 'check', '42501': 'not_member' };
 
@@ -80,6 +81,63 @@ export const api = {
       .select().single();
     fail(error, { check: 'message_empty' });
     return data;
+  },
+
+  async editMessage(id, body) {
+    const { data, error } = await supabase.from('messages').update({ body }).eq('id', id).select().maybeSingle();
+    fail(error, { check: 'message_empty' });
+    if (!data) throw { code: 'not_allowed' };
+    return data;
+  },
+
+  // Owner or admin. Returns the removed image's path after deleting the file as well.
+  async deleteMessage(id) {
+    const { data: path, error } = await supabase.rpc('delete_message', { id });
+    fail(error);
+    if (path) await supabase.storage.from('chat').remove([path]);
+    return path;
+  },
+
+  async react(messageId, emoji) {
+    const { error } = await supabase.from('reactions')
+      .upsert({ message_id: messageId, emoji }, { onConflict: 'message_id,user_id,emoji', ignoreDuplicates: true });
+    fail(error);
+  },
+
+  async unreact(messageId, emoji) {
+    const id = await uid();
+    const { error } = await supabase.from('reactions').delete()
+      .eq('message_id', messageId).eq('user_id', id).eq('emoji', emoji);
+    fail(error);
+  },
+
+  async listReactions(messageIds) {
+    if (!messageIds.length) return [];
+    const { data, error } = await supabase.from('reactions').select('message_id, user_id, emoji').in('message_id', messageIds);
+    fail(error);
+    return data;
+  },
+
+  async replyCounts(parentIds) {
+    const counts = new Map();
+    if (!parentIds.length) return counts;
+    const { data, error } = await supabase.from('messages').select('parent_id').in('parent_id', parentIds);
+    fail(error);
+    for (const r of data) counts.set(r.parent_id, (counts.get(r.parent_id) ?? 0) + 1);
+    return counts;
+  },
+
+  async uploadImage(roomId, file) {
+    if (validateUpload(file)) throw { code: 'image_invalid' };
+    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[file.type];
+    const path = `${roomId}/${await uid()}/${crypto.randomUUID()}.${ext}`;
+    const { error } = await supabase.storage.from('chat').upload(path, file, { contentType: file.type, upsert: false });
+    fail(error);
+    return path;
+  },
+
+  async removeImage(path) {
+    await supabase.storage.from('chat').remove([path]);
   },
 
   async profiles() {

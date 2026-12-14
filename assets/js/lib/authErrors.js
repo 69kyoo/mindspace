@@ -21,6 +21,7 @@ const BY_CODE = {
   room_invalid: 'A szoba neve 2–24 karakter: betű, szám, szóköz, _ vagy -.',
   room_taken: 'Ilyen nevű szoba már van.',
   message_empty: 'Üres üzenetet nem lehet küldeni.',
+  image_invalid: 'Csak kép küldhető (PNG, JPG, GIF, WEBP), legfeljebb 5 MB.',
   message_too_long: 'Az üzenet legfeljebb 4000 karakter lehet.',
 };
 

@@ -1,8 +1,11 @@
 import { html } from 'htm/preact';
-import { useEffect, useState } from 'preact/hooks';
-import { profiles, usernames } from '../state.js';
-import { getApi } from '../actions.js';
-import { parseMessage } from '../../lib/messageText.js';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { profiles, usernames, me, replyCountByMessage } from '../state.js';
+import { getApi, edit, openThread } from '../actions.js';
+import { parseMessage, mentions } from '../../lib/messageText.js';
+import { authErrorMessage } from '../../lib/authErrors.js';
+import { ReactionBar } from './ReactionBar.js';
+import { MessageTools } from './MessageTools.js';
 import { formatTime } from '../../lib/time.js';
 import { colorFor } from '../../lib/colors.js';
 import { Avatar } from './Avatar.js';
@@ -26,10 +29,40 @@ export function MessageImage({ path }) {
   return html`<a class="msg-image" href=${src} target="_blank" rel="noopener"><img src=${src} alt="Csatolt kép" loading="lazy" /></a>`;
 }
 
-export function Message({ msg, grouped, children }) {
-  const author = profiles.value.get(msg.user_id) ?? { id: msg.user_id, username: 'ismeretlen' };
+function EditBox({ msg, onDone }) {
+  const [text, setText] = useState(msg.body);
+  const [error, setError] = useState('');
+  const box = useRef(null);
+  useEffect(() => { const el = box.current; el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, []);
+  async function save() {
+    if (text === msg.body) return onDone();
+    try { await edit(msg.id, text); onDone(); } catch (err) { setError(authErrorMessage(err)); }
+  }
   return html`
-    <article class=${`msg${grouped ? ' grouped' : ''}`} data-id=${msg.id}>
+    <div class="edit-box">
+      <textarea ref=${box} value=${text} rows="2" maxlength="4000" aria-label="Üzenet szerkesztése"
+        onInput=${(e) => setText(e.currentTarget.value)}
+        onKeyDown=${(e) => {
+          if (e.key === 'Escape') onDone();
+          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(); }
+        }}></textarea>
+      <div class="edit-actions">
+        <span>Enter: mentés · Esc: mégse</span>
+        <button type="button" class="linklike" onClick=${onDone}>Mégse</button>
+        <button type="button" class="save" onClick=${save}>Mentés</button>
+      </div>
+      ${error && html`<p class="message" role="alert">${error}</p>`}
+    </div>`;
+}
+
+export function Message({ msg, grouped, inThread = false }) {
+  const [editing, setEditing] = useState(false);
+  const author = profiles.value.get(msg.user_id) ?? { id: msg.user_id, username: 'ismeretlen' };
+  const forMe = !msg.deleted && msg.user_id !== me.value?.id && mentions(msg.body, me.value?.username);
+  const replies = !inThread && msg.parent_id == null ? replyCountByMessage.value.get(msg.id) ?? 0 : 0;
+  const cls = `msg${grouped ? ' grouped' : ''}${forMe ? ' mentions-me' : ''}${editing ? ' editing' : ''}`;
+  return html`
+    <article class=${cls} data-id=${msg.id} tabindex="-1">
       <div class="msg-side">${grouped
         ? html`<time class="msg-time-side" datetime=${msg.created_at}>${formatTime(msg.created_at).slice(-5)}</time>`
         : html`<${Avatar} profile=${author} />`}</div>
@@ -41,10 +74,17 @@ export function Message({ msg, grouped, children }) {
           </header>`}
         ${msg.deleted
           ? html`<p class="msg-body deleted">Az üzenetet törölték</p>`
-          : html`
-            ${msg.body && html`<p class="msg-body"><${Body} text=${msg.body} /></p>`}
-            ${msg.image_path && html`<${MessageImage} path=${msg.image_path} />`}`}
-        ${children}
+          : editing
+            ? html`<${EditBox} msg=${msg} onDone=${() => setEditing(false)} />`
+            : html`
+              ${msg.body && html`<p class="msg-body"><${Body} text=${msg.body} />${msg.edited_at
+                && html` <span class="edited" title=${formatTime(msg.edited_at)}>(szerkesztve)</span>`}</p>`}
+              ${msg.image_path && html`<${MessageImage} path=${msg.image_path} />`}`}
+        <${ReactionBar} messageId=${msg.id} />
+        ${replies > 0 && html`
+          <button type="button" class="replies" onClick=${() => openThread(msg.id)}>↳ ${replies} válasz</button>`}
       </div>
+      ${!editing && html`<${MessageTools} msg=${msg} canReply=${!inThread && msg.parent_id == null}
+        onEdit=${() => setEditing(true)} />`}
     </article>`;
 }

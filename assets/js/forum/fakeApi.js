@@ -2,6 +2,8 @@
 // Deterministic seed so tests and screenshots are stable.
 import { validateRoomName } from '../lib/roomName.js';
 import { normalizeInviteCode } from '../lib/inviteCode.js';
+import { validateUpload } from '../lib/upload.js';
+import { EMOJI } from '../lib/reactions.js';
 
 const fail = (code) => Promise.reject({ code });
 const clone = (x) => structuredClone(x);
@@ -39,6 +41,8 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
   for (let i = 0; i < 120; i++) push('r-altalanos', users[i % 3].id, LINES[i % LINES.length], {}, start + i * 30 * 60e3);
   for (let i = 0; i < 6; i++) push('r-zene', users[(i + 1) % 3].id, LINES[(i + 3) % LINES.length], {}, start + i * 3600e3);
 
+  const reactions = [];
+  const blobs = new Map(); // demo image path → object URL
   const subs = new Set();
   const emit = (kind, payload) => { for (const s of subs) s[kind]?.(clone(payload)); };
   const isMember = () => members.has(meId);
@@ -91,12 +95,66 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
       emit('onMessage', m);
       return clone(m);
     },
+    async editMessage(id, body) {
+      const m = messages.find((x) => x.id === id);
+      if (!m || m.user_id !== meId || m.deleted) return fail('not_allowed');
+      if (!String(body).trim() && !m.image_path) return fail('message_empty');
+      Object.assign(m, { body: String(body), edited_at: now().toISOString() });
+      emit('onMessage', m);
+      return clone(m);
+    },
+    async deleteMessage(id) {
+      const m = messages.find((x) => x.id === id);
+      if (!m || (m.user_id !== meId && members.get(meId) !== 'admin')) return fail('not_allowed');
+      const path = m.image_path;
+      for (let i = reactions.length - 1; i >= 0; i--) if (reactions[i].message_id === id) reactions.splice(i, 1);
+      if (messages.some((x) => x.parent_id === id)) {
+        Object.assign(m, { deleted: true, body: '', image_path: null });
+        emit('onMessage', m);
+      } else {
+        messages.splice(messages.indexOf(m), 1);
+        emit('onMessageDelete', id);
+      }
+      return path;
+    },
+    async react(messageId, emoji) {
+      if (guard()) return guard();
+      if (!EMOJI.includes(emoji)) return fail('check');
+      if (reactions.some((r) => r.message_id === messageId && r.user_id === meId && r.emoji === emoji)) return;
+      const row = { message_id: messageId, user_id: meId, emoji };
+      reactions.push(row);
+      emit('onReaction', { type: 'INSERT', row });
+    },
+    async unreact(messageId, emoji) {
+      const i = reactions.findIndex((r) => r.message_id === messageId && r.user_id === meId && r.emoji === emoji);
+      if (i < 0) return;
+      const [row] = reactions.splice(i, 1);
+      emit('onReaction', { type: 'DELETE', row });
+    },
+    async listReactions(messageIds) {
+      const ids = new Set(messageIds);
+      return clone(reactions.filter((r) => ids.has(r.message_id)));
+    },
+    async replyCounts(parentIds) {
+      const ids = new Set(parentIds);
+      const counts = new Map();
+      for (const m of messages) if (ids.has(m.parent_id)) counts.set(m.parent_id, (counts.get(m.parent_id) ?? 0) + 1);
+      return counts;
+    },
+    async uploadImage(roomId, file) {
+      if (validateUpload(file)) return fail('image_invalid');
+      const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[file.type];
+      const path = `${roomId}/${meId}/${crypto.randomUUID()}.${ext}`;
+      if (typeof Blob !== 'undefined' && file instanceof Blob) blobs.set(path, URL.createObjectURL(file));
+      return path;
+    },
+    async removeImage() {},
     async profiles() { return new Map(users.map((u) => [u.id, clone(u)])); },
     subscribe(handlers) {
       subs.add(handlers);
       return () => subs.delete(handlers);
     },
-    async imageUrl(path) { return path; },
+    async imageUrl(path) { return blobs.get(path) ?? path; },
     async signOut() {},
     // Demo helper: a message "from someone else", as if it arrived live.
     simulateIncoming(roomId, userId = 'u-bence', body = 'na, mi újság?') {

@@ -55,3 +55,74 @@ test('createRoom validates and rejects duplicates', async () => {
   const r = await api.createRoom('  filmek ');
   assert.equal(r.name, 'filmek');
 });
+
+test('deleteMessage: no replies → gone; with replies → placeholder, replies stay', async () => {
+  const api = createFakeApi();
+  const room = await firstRoom(api);
+  const lone = await api.sendMessage({ roomId: room.id, body: 'egyedül' });
+  const removed = [];
+  api.subscribe({ onMessageDelete: (id) => removed.push(id) });
+  await api.deleteMessage(lone.id);
+  assert.deepEqual(removed, [lone.id]);
+  assert.ok(!(await api.listMessages(room.id, { limit: 200 })).some((m) => m.id === lone.id));
+
+  const parent = await api.sendMessage({ roomId: room.id, body: 'szülő', imagePath: 'x/y/z.png' });
+  const reply = await api.sendMessage({ roomId: room.id, body: 'válasz', parentId: parent.id });
+  const path = await api.deleteMessage(parent.id);
+  assert.equal(path, 'x/y/z.png');
+  const kept = (await api.listMessages(room.id, { limit: 200 })).find((m) => m.id === parent.id);
+  assert.deepEqual([kept.deleted, kept.body, kept.image_path], [true, '', null]);
+  assert.equal((await api.listMessages(room.id, { parentId: parent.id }))[0].id, reply.id);
+});
+
+test("cannot delete someone else's message unless admin", async () => {
+  const guest = createFakeApi({ member: false });
+  await guest.redeemInvite('ABCD-2345');
+  const room = (await guest.listRooms())[0];
+  const theirs = (await guest.listMessages(room.id, { limit: 1 }))[0];
+  await assert.rejects(guest.deleteMessage(theirs.id), { code: 'not_allowed' });
+});
+
+test('editMessage changes body and sets edited_at; only own', async () => {
+  const api = createFakeApi();
+  const room = await firstRoom(api);
+  const m = await api.sendMessage({ roomId: room.id, body: 'elírás' });
+  const e = await api.editMessage(m.id, 'javítva');
+  assert.equal(e.body, 'javítva');
+  assert.ok(e.edited_at);
+  const other = (await api.listMessages(room.id, { limit: 3 })).find((x) => x.user_id !== 'u-kyoo');
+  await assert.rejects(api.editMessage(other.id, 'x'), { code: 'not_allowed' });
+});
+
+test('reactions: idempotent add, remove own, listed per message', async () => {
+  const api = createFakeApi();
+  const room = await firstRoom(api);
+  const m = await api.sendMessage({ roomId: room.id, body: 'reagálj' });
+  await api.react(m.id, '👍');
+  await api.react(m.id, '👍');
+  let rows = await api.listReactions([m.id]);
+  assert.equal(rows.filter((r) => r.emoji === '👍').length, 1);
+  await api.unreact(m.id, '👍');
+  rows = await api.listReactions([m.id]);
+  assert.equal(rows.length, 0);
+  await assert.rejects(api.react(m.id, '💩'), { code: 'check' });
+});
+
+test('replyCounts counts replies for the given parents', async () => {
+  const api = createFakeApi();
+  const room = await firstRoom(api);
+  const p = await api.sendMessage({ roomId: room.id, body: 'kérdés' });
+  await api.sendMessage({ roomId: room.id, body: 'a', parentId: p.id });
+  await api.sendMessage({ roomId: room.id, body: 'b', parentId: p.id });
+  const counts = await api.replyCounts([p.id, 1]);
+  assert.equal(counts.get(p.id), 2);
+  assert.equal(counts.get(1), undefined);
+});
+
+test('uploadImage validates type and size, returns a path in my folder', async () => {
+  const api = createFakeApi();
+  const room = await firstRoom(api);
+  await assert.rejects(api.uploadImage(room.id, { type: 'application/pdf', size: 10 }), { code: 'image_invalid' });
+  const path = await api.uploadImage(room.id, { type: 'image/png', size: 100, name: 'a.png' });
+  assert.match(path, new RegExp(`^${room.id}/u-kyoo/[0-9a-f-]{36}\\.png$`));
+});

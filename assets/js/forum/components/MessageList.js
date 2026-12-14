@@ -9,7 +9,7 @@ import { Message } from './Message.js';
 
 const GROUP_MS = 5 * 60e3;
 
-export function MessageList({ roomId, renderExtras }) {
+export function MessageList({ roomId }) {
   const box = useRef(null);
   const pinned = useRef(true);
   const restoreFrom = useRef(null);
@@ -53,7 +53,7 @@ export function MessageList({ roomId, renderExtras }) {
           && new Date(m.created_at) - new Date(prev.created_at) < GROUP_MS;
         return html`
           ${newDay && html`<div class="day" key=${'d' + m.id}><span>${dayLabel(m.created_at)}</span></div>`}
-          <${Message} key=${m.id} msg=${m} grouped=${grouped}>${renderExtras?.(m)}</${Message}>`;
+          <${Message} key=${m.id} msg=${m} grouped=${grouped} />`;
       })}
     </div>`;
 }
