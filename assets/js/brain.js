@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { generateBrain } from './lib/brainShape.js';
+import { generateBrain, generateSpine, SPINE } from './lib/brainShape.js';
 import { pointBudget } from './lib/pointBudget.js';
 
 const ASSEMBLE_SECONDS = 3.2;
@@ -72,7 +72,9 @@ function webglAvailable() {
 
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {{ onProgress?: (p: number) => void, budget?: number }} [opts]
+ * @param {{ onProgress?: (p: number) => void, budget?: number, spine?: boolean, layout?: 'panel' | 'right' }} [opts]
+ *   spine: a spinal column hangs from the brain stem. layout 'right': the whole figure sits,
+ *   fully visible, in the right part of the screen (forum); 'panel' (default): beside #auth-panel.
  * @returns {{ flyThrough(): Promise<void>, dispose(): void, counts: number[], pointCount: number } | null}
  */
 export function startBrain(canvas, opts = {}) {
@@ -94,11 +96,23 @@ export function startBrain(canvas, opts = {}) {
   const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 100);
   camera.position.set(0, 0.1, CAMERA_Z);
 
-  const brain = generateBrain(count, 20261214);
+  const spineCount = opts.spine ? Math.round(count * 0.28) : 0;
+  const brainCount = count - spineCount;
+  const brain = generateBrain(brainCount, 20261214);
+  const all = { positions: brain.positions, colors: brain.colors, scatter: brain.scatter };
+  if (spineCount) {
+    const spine = generateSpine(spineCount, 20261215);
+    for (const key of ['positions', 'colors', 'scatter']) {
+      const joined = new Float32Array(3 * count);
+      joined.set(brain[key]);
+      joined.set(spine[key], 3 * brainCount);
+      all[key] = joined;
+    }
+  }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(brain.positions, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(brain.colors, 3));
-  geometry.setAttribute('aScatter', new THREE.BufferAttribute(brain.scatter, 3));
+  geometry.setAttribute('position', new THREE.BufferAttribute(all.positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(all.colors, 3));
+  geometry.setAttribute('aScatter', new THREE.BufferAttribute(all.scatter, 3));
   const rand = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     const s = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
@@ -120,10 +134,14 @@ export function startBrain(canvas, opts = {}) {
   });
   const points = new THREE.Points(geometry, material);
   points.rotation.set(0.08, BASE_YAW, 0);
+  // with a spine the figure runs from the brain top (y 1.1) to the spine's end: centre it
+  const top = 1.1, bottom = spineCount ? SPINE.bottom : -1.1;
+  points.position.y = -(top + bottom) / 2;
+  const halfH = (top - bottom) / 2;
   scene.add(points);
 
   // faint synapses between nearby points; fade in once the brain has formed
-  const synapses = buildSynapses(brain.positions, count, Math.round(count / 90));
+  const synapses = buildSynapses(brain.positions, brainCount, Math.round(brainCount / 90));
   points.add(synapses);
 
   const useBloom = count > 9000;
@@ -132,7 +150,7 @@ export function startBrain(canvas, opts = {}) {
   if (useBloom) {
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.4, 0.18);
+    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), opts.layout === 'right' ? 0.8 : 0.55, 0.4, 0.18);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
   }
@@ -147,6 +165,18 @@ export function startBrain(canvas, opts = {}) {
     renderer.setSize(w, h, false);
     composer?.setSize(w, h);
     camera.aspect = w / h;
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    if (opts.layout === 'right') {
+      // forum: the whole figure, smaller and further back, in the right ~40% (centred on phones)
+      const desktop = w >= 900;
+      const free = desktop ? 0.4 : 1;
+      camera.setViewOffset(w, h, desktop ? -(w * (1 - free)) / 2 : 0, 0, w, h);
+      camera.updateProjectionMatrix();
+      fitZ = Math.max(CAMERA_Z, 1.75 / (tan * camera.aspect * free * 0.78), halfH / (tan * 0.8));
+      if (!fly) camera.position.z = fitZ;
+      if (reducedMotion) render();
+      return;
+    }
     const panel = document.getElementById('auth-panel');
     const rect = panel?.getBoundingClientRect() ?? { width: 0, height: 0 };
     const desktop = w >= 768;
@@ -156,7 +186,6 @@ export function startBrain(canvas, opts = {}) {
     // pull the camera back until the brain (half-size ≈ 1.5 × 1.2) fits the free area
     const fracW = desktop ? (w - rect.width) / w : 1;
     const fracH = desktop ? 1 : Math.max(0.25, (h - rect.height) / h);
-    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     fitZ = Math.max(CAMERA_Z, 1.5 / (tan * camera.aspect * fracW * 0.82), 1.2 / (tan * fracH * 0.82));
     if (!fly) camera.position.z = fitZ;
     if (reducedMotion) render();

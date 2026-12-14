@@ -114,3 +114,100 @@ export function generateBrain(count, seed = 1) {
   }
   return { positions, colors, scatter, cluster };
 }
+
+// Spinal column hanging from the brain stem: 7 neck, 12 chest and 5 lower-back vertebrae,
+// each a body + vertebral arch + spinous process (points back) + two transverse processes,
+// with the glowing spinal cord running through the canal. Front of the brain is +z.
+export const SPINE = { top: -1.05, bottom: -4.15, vertebrae: 24 };
+const SPINE_GROUPS = [
+  { n: 7, h: 0.8, s0: 0.55, s1: 0.75 }, // cervical
+  { n: 12, h: 1.0, s0: 0.8, s1: 1.05 }, // thoracic
+  { n: 5, h: 1.25, s0: 1.15, s1: 1.4 }, // lumbar
+];
+const BONE = [0.93, 0.92, 0.88];
+const CORD = PALETTE[6];
+
+export function generateSpine(count, seed = 1) {
+  const rand = mulberry32(seed);
+  const positions = new Float32Array(3 * count);
+  const colors = new Float32Array(3 * count);
+  const scatter = new Float32Array(3 * count);
+  const vertebra = new Uint8Array(count);
+
+  // vertebra centres and sizes along the column
+  const verts = [];
+  const totalH = SPINE_GROUPS.reduce((a, g) => a + g.n * g.h, 0);
+  const unit = (SPINE.top - SPINE.bottom) / totalH;
+  let y = SPINE.top;
+  for (const g of SPINE_GROUPS) {
+    for (let k = 0; k < g.n; k++) {
+      const seg = g.h * unit;
+      verts.push({ y: y - seg / 2, seg, s: g.s0 + ((g.s1 - g.s0) * k) / Math.max(1, g.n - 1) });
+      y -= seg;
+    }
+  }
+  // gentle S-curve: neck forward, chest back, lower back forward
+  const curve = (t) => -0.5 + 0.07 * Math.sin(t * Math.PI * 2.2 + 0.4) - 0.04 * t;
+  const tOf = (yy) => (SPINE.top - yy) / (SPINE.top - SPINE.bottom);
+
+  const nCord = Math.round(count * 0.12);
+  for (let i = 0; i < count; i++) {
+    let x, yy, z, col;
+    if (i < nCord) {
+      const t = rand();
+      yy = SPINE.top - t * (SPINE.top - SPINE.bottom) * 0.97;
+      const v = verts.find((q) => Math.abs(q.y - yy) <= q.seg / 2) ?? verts.at(-1);
+      const a = rand() * Math.PI * 2, r = 0.022 * Math.sqrt(rand());
+      x = Math.cos(a) * r;
+      z = curve(t) - 0.15 * v.s + Math.sin(a) * r;
+      col = CORD;
+      vertebra[i] = 255;
+    } else {
+      const k = (i - nCord) % verts.length;
+      const v = verts[k];
+      const s = v.s, cz = curve(tOf(v.y));
+      const part = rand();
+      if (part < 0.5) {
+        // body: short cylinder, mostly its surface
+        const a = rand() * Math.PI * 2;
+        const r = 0.12 * s * (rand() < 0.75 ? 1 : Math.sqrt(rand()));
+        x = Math.cos(a) * r * 1.15;
+        z = cz + Math.sin(a) * r;
+        yy = v.y + (rand() - 0.5) * v.seg * 0.62;
+      } else if (part < 0.62) {
+        // arch: ring around the canal
+        const a = rand() * Math.PI * 2;
+        x = Math.cos(a) * 0.075 * s;
+        z = cz - 0.15 * s + Math.sin(a) * 0.06 * s;
+        yy = v.y + (rand() - 0.5) * v.seg * 0.35;
+      } else if (part < 0.8) {
+        // spinous process: backwards and a little down
+        const t = rand();
+        x = (rand() - 0.5) * 0.025 * s;
+        z = cz - (0.2 + t * 0.2) * s;
+        yy = v.y - t * 0.09 * s + (rand() - 0.5) * 0.03;
+      } else {
+        // transverse processes: out to both sides
+        const side = rand() < 0.5 ? -1 : 1, t = rand();
+        x = side * (0.1 + t * 0.2) * s;
+        z = cz - 0.12 * s - t * 0.04 * s + (rand() - 0.5) * 0.02;
+        yy = v.y + (rand() - 0.5) * 0.035;
+      }
+      col = BONE;
+      vertebra[i] = k;
+    }
+    positions[3 * i] = x;
+    positions[3 * i + 1] = yy;
+    positions[3 * i + 2] = z;
+    const jitter = 0.85 + rand() * 0.15;
+    colors[3 * i] = clamp(col[0] * jitter, 0, 1);
+    colors[3 * i + 1] = clamp(col[1] * jitter, 0, 1);
+    colors[3 * i + 2] = clamp(col[2] * jitter, 0, 1);
+    const su = rand() * 2 - 1, sphi = rand() * Math.PI * 2, ss = Math.sqrt(1 - su * su);
+    const sr = 6 + rand() * 3;
+    scatter[3 * i] = ss * Math.cos(sphi) * sr;
+    scatter[3 * i + 1] = su * sr - 2;
+    scatter[3 * i + 2] = ss * Math.sin(sphi) * sr;
+  }
+  return { positions, colors, scatter, vertebra };
+}

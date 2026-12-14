@@ -24,7 +24,9 @@ async function pickApi() {
 async function startBackground() {
   try {
     const { startBrain } = await import('./brain.js');
-    if (!startBrain(document.getElementById('brain'), { budget: 9000 })) document.body.classList.add('no-webgl');
+    if (!startBrain(document.getElementById('brain'), {
+      budget: innerWidth >= 900 ? 14000 : 8000, spine: true, layout: 'right',
+    })) document.body.classList.add('no-webgl');
   } catch {
     document.body.classList.add('no-webgl');
   }
