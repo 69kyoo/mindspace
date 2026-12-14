@@ -1,0 +1,143 @@
+:root {
+  --black: #000;
+  --ink: #ededed;
+  --dim: #8a8a8e;
+  --faint: #55555a;
+  --line: rgba(255, 255, 255, 0.14);
+  --panel: rgba(6, 6, 8, 0.7);
+  --discord: #5865f2;
+  --error: #ff7a6b;
+  --ok: #7be0b0;
+  --panel-w: 340px;
+  font-family: "Geist", system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--black);
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--black); }
+button, input { font: inherit; color: inherit; }
+
+#brain { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.fallback-sky { display: none; }
+.no-webgl #brain { display: none; }
+.no-webgl .fallback-sky {
+  display: block; position: fixed; inset: 0;
+  background:
+    radial-gradient(ellipse 40% 45% at 62% 48%, rgba(255, 120, 90, 0.16), transparent 70%),
+    radial-gradient(ellipse 30% 35% at 70% 40%, rgba(90, 170, 255, 0.14), transparent 70%),
+    radial-gradient(ellipse 25% 30% at 56% 58%, rgba(150, 255, 170, 0.08), transparent 70%),
+    var(--black);
+}
+
+/* top bar, like the video's centred status strip */
+.topbar {
+  position: fixed; top: 14px; left: var(--panel-w); right: 0;
+  display: flex; justify-content: center; align-items: center; gap: 18px;
+  font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink);
+  pointer-events: none; z-index: 2;
+}
+.tag { border: 1px solid var(--ink); padding: 2px 7px; }
+.topbar-note { color: var(--dim); }
+.topbar-count { position: fixed; right: 20px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+/* assemble progress, the one orchestrated moment */
+.assemble {
+  position: fixed; left: calc(var(--panel-w) + (100vw - var(--panel-w)) / 2); top: 74%;
+  transform: translateX(-50%); width: min(300px, 50vw); text-align: center;
+  transition: opacity 0.9s ease; z-index: 2; pointer-events: none;
+}
+.assemble-bar { height: 1px; background: var(--line); position: relative; }
+.assemble-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--ink); }
+.assemble-pct { position: absolute; right: -44px; top: -7px; font-size: 10px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.assemble-caption { margin: 12px 0 0; font-size: 13px; color: var(--ink); }
+.assemble.done { opacity: 0; }
+.no-webgl .assemble { display: none; }
+
+/* control panel, modelled on the video's left sidebar */
+.panel {
+  position: fixed; top: 0; left: 0; bottom: 0; width: var(--panel-w);
+  padding: 22px 22px 18px; overflow-y: auto; z-index: 3;
+  background: var(--panel); border-right: 1px solid var(--line);
+  backdrop-filter: blur(16px) saturate(120%); -webkit-backdrop-filter: blur(16px) saturate(120%);
+  display: flex; flex-direction: column; gap: 22px;
+}
+.wordmark { font-size: 30px; font-weight: 500; letter-spacing: -0.03em; line-height: 1; }
+.lede { margin: -10px 0 0; color: var(--dim); line-height: 1.45; max-width: 30ch; }
+
+.group { display: flex; flex-direction: column; gap: 10px; }
+.group-title {
+  margin: 0; font-size: 10.5px; font-weight: 500; letter-spacing: 0.16em; color: var(--ink);
+  display: flex; justify-content: space-between;
+}
+.group-title span { color: var(--dim); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+
+.segmented { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); padding: 2px; }
+.segmented button {
+  background: none; border: 0; padding: 7px 0; color: var(--dim); cursor: pointer;
+}
+.segmented button[aria-selected="true"] { background: var(--ink); color: var(--black); }
+
+.discord {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 11px 14px; background: var(--discord); color: #fff; border: 0; cursor: pointer;
+  font-weight: 500; transition: filter 0.15s ease, box-shadow 0.3s ease;
+  box-shadow: 0 0 0 rgba(88, 101, 242, 0);
+}
+.discord:hover { filter: brightness(1.1); box-shadow: 0 0 28px rgba(88, 101, 242, 0.45); }
+
+.or { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 12px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+.form { display: flex; flex-direction: column; gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field[hidden] { display: none; }
+.field span { font-size: 12px; color: var(--dim); }
+.field input {
+  background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line);
+  padding: 9px 10px; outline: none; transition: border-color 0.15s ease;
+}
+.field input::placeholder { color: var(--faint); }
+.field input:focus { border-color: var(--ink); }
+.field input[aria-invalid="true"] { border-color: var(--error); }
+
+.submit {
+  margin-top: 4px; padding: 10px 14px; border: 1px solid var(--ink);
+  background: transparent; cursor: pointer; font-weight: 500; transition: background 0.15s ease, color 0.15s ease;
+}
+.submit:hover { background: var(--ink); color: var(--black); }
+button:disabled { opacity: 0.5; cursor: progress; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.message { min-height: 1.4em; margin: 0; font-size: 13px; line-height: 1.4; color: var(--error); }
+.message.ok { color: var(--ok); }
+
+.legend { margin-top: auto; }
+.legend ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.legend li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.legend li i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.legend li b { margin-left: auto; font-weight: 400; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+/* page leaving: fade the UI while the camera flies in */
+.leaving .panel, .leaving .topbar { opacity: 0; transition: opacity 0.5s ease; }
+
+@media (max-width: 767px) {
+  :root { --panel-w: 0px; }
+  .topbar { left: 0; top: 10px; }
+  .topbar-note { display: none; }
+  .assemble { top: 30%; }
+  .panel {
+    top: auto; right: 0; width: auto; max-height: 64vh;
+    border-right: 0; border-top: 1px solid var(--line); padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+    gap: 16px;
+  }
+  .wordmark { font-size: 24px; }
+  .legend { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+.no-webgl .legend { display: none; }
