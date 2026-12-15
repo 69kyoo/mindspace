@@ -7,7 +7,7 @@ import {
 } from '../assets/js/lib/profileCard.js';
 
 const NOW = new Date('2026-12-15T12:00:00Z');
-const base = { role: 'member', joined_at: '2026-12-01T10:00:00Z', join_rank: 9, messages: 0, reactions_received: 0, invites_used: 0, rooms_created: 0 };
+const base = { role: 'member', joined_at: '2026-12-01T10:00:00Z', join_rank: 9, messages: 0, reactions_received: 0, invites_used: 0, replies_given: 0 };
 const ids = (stats) => earnedBadges({ ...base, ...stats }, NOW);
 
 test('badge ids are unique and every badge has a name, a rarity and a glyph', () => {
@@ -34,7 +34,8 @@ test('founder for admins, pioneer for the first five, invites, rooms, reactions'
   assert.ok(ids({ join_rank: 5 }).includes('pioneer'));
   assert.ok(!ids({ join_rank: 6 }).includes('pioneer'));
   assert.deepEqual(ids({ invites_used: 5 }).sort(), ['gatekeeper', 'recruiter']);
-  assert.deepEqual(ids({ rooms_created: 1 }), ['architect']);
+  assert.deepEqual(ids({ replies_given: 24 }), []);
+  assert.deepEqual(ids({ replies_given: 25 }), ['architect']);
   assert.deepEqual(ids({ reactions_received: 250 }).sort(), ['icon', 'liked']);
 });
 

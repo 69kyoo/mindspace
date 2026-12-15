@@ -1,12 +1,13 @@
-// Message box: Enter sends, Shift+Enter makes a new line. Images: 📎, paste or drop.
+// Message box: Enter sends, Shift+Enter makes a new line. Images: ＋, paste or drop. @ offers names.
 import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { send, cancelReply, jumpTo } from '../actions.js';
-import { replyTo } from '../state.js';
+import { replyTo, usernames, me, profiles } from '../state.js';
 import { replySnippet } from '../../lib/messageText.js';
-import { cardOf } from './ProfileCard.js';
 import { authErrorMessage } from '../../lib/authErrors.js';
 import { validateUpload, IMAGE_TYPES } from '../../lib/upload.js';
+import { mentionQuery, suggestMentions, applyMention } from '../../lib/mentionComplete.js';
+import { cardOf, FramedAvatar, NameTag } from './ProfileCard.js';
 
 const MAX = 4000;
 
@@ -17,6 +18,7 @@ export function Composer({ placeholder, onTyping }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
+  const [sugg, setSugg] = useState(null); // { start, end, list, index }
   const area = useRef(null);
   const picker = useRef(null);
 
@@ -61,7 +63,36 @@ export function Composer({ placeholder, onTyping }) {
     }
   }
 
+  // after every edit or caret move: is the caret at the end of an @word?
+  function look(el) {
+    const q = mentionQuery(el.value, el.selectionStart);
+    const list = q && el.selectionStart === el.selectionEnd
+      ? suggestMentions(q.query, usernames.value, { exclude: me.value?.username }) : [];
+    setSugg(list.length ? { ...q, list, index: 0 } : null);
+  }
+
+  function choose(name) {
+    const r = applyMention(text, sugg, name);
+    setText(r.text);
+    setSugg(null);
+    requestAnimationFrame(() => { const el = area.current; el.focus(); el.setSelectionRange(r.caret, r.caret); grow(); });
+  }
+
   function onKeyDown(e) {
+    if (sugg) {
+      const n = sugg.list.length;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSugg({ ...sugg, index: (sugg.index + (e.key === 'ArrowDown' ? 1 : n - 1)) % n });
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        choose(sugg.list[sugg.index]);
+        return;
+      }
+      if (e.key === 'Escape') { e.stopPropagation(); setSugg(null); return; }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) submit(e);
     if (e.key === 'Escape' && replyTo.value) { e.stopPropagation(); cancelReply(); }
   }
@@ -91,6 +122,20 @@ export function Composer({ placeholder, onTyping }) {
           </button>
           <button type="button" class="reply-x" aria-label="Válasz elvetése" onClick=${cancelReply}>×</button>
         </div>`}
+      ${sugg && html`
+        <ul class="mention-pop" role="listbox" aria-label="Kit említesz?">
+          ${sugg.list.map((name, i) => {
+            const p = [...profiles.value.values()].find((x) => x.username === name);
+            const { card } = cardOf(p?.id);
+            return html`
+              <li key=${name} role="option" aria-selected=${i === sugg.index}>
+                <button type="button" class=${i === sugg.index ? 'on' : ''} onMouseDown=${(e) => { e.preventDefault(); choose(name); }}>
+                  <${FramedAvatar} profile=${p ?? { id: name, username: name }} frame=${card.frame} size=${22} still=${true} />
+                  <${NameTag} name=${name} style=${card.name} />
+                </button>
+              </li>`;
+          })}
+        </ul>`}
       ${preview && html`
         <div class="attach-preview">
           <img src=${preview} alt="A csatolt kép előnézete" />
@@ -101,7 +146,9 @@ export function Composer({ placeholder, onTyping }) {
       <input ref=${picker} type="file" accept=${IMAGE_TYPES.join(',')} hidden
         onChange=${(e) => { attach(e.currentTarget.files[0]); e.currentTarget.value = ''; }} />
       <textarea ref=${area} rows="1" value=${text} placeholder=${placeholder} aria-label=${placeholder}
-        onInput=${(e) => { setText(e.currentTarget.value); grow(); onTyping?.(); }}
+        onInput=${(e) => { setText(e.currentTarget.value); grow(); onTyping?.(); look(e.currentTarget); }}
+        onClick=${(e) => look(e.currentTarget)} onKeyUp=${(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && look(e.currentTarget)}
+        onBlur=${() => setTimeout(() => setSugg(null), 120)}
         onKeyDown=${onKeyDown} onPaste=${onPaste} maxlength=${MAX + 200}></textarea>
       <button type="submit" class="send" disabled=${!canSend}>${busy && file ? 'Feltöltés…' : 'Küldés'}</button>
       ${(error || text.length > MAX - 300) && html`

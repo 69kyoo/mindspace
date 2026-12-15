@@ -52,7 +52,7 @@ export function MessageList({ roomId }) {
   return html`
     <div class="timeline" ref=${box} onScroll=${onScroll} role="log" aria-live="polite" aria-label="Üzenetek">
       ${olderLeft.value[roomId] ? html`<p class="timeline-note">Korábbi üzenetek betöltése…</p>`
-        : list.length > 0 && html`<p class="timeline-note">Ez a szoba eleje.</p>`}
+        : list.length > 0 && html`<p class="timeline-note">Itt kezdődik a fő chat.</p>`}
       ${list.length === 0 && html`<p class="timeline-empty">Még senki nem írt ide. Kezdd te!</p>`}
       ${list.map((m, i) => {
         const prev = list[i - 1];

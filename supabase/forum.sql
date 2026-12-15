@@ -1,4 +1,4 @@
--- mindspace forum: membership by invite, rooms, messages, reactions, storage, realtime.
+-- mindspace forum: membership by invite (codes from admins), one main chat, messages, reactions, storage, realtime.
 -- Run after schema.sql. Idempotent. Every rule that matters lives here: the browser is untrusted.
 
 -- ===========================================================================
@@ -20,11 +20,16 @@ create table if not exists public.invites (
   code text primary key check (code ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$'),
   created_by uuid not null references auth.users (id) on delete cascade,
   created_at timestamptz not null default now(),
-  expires_at timestamptz not null default now() + interval '7 days',
+  expires_at timestamptz, -- null: no end date
   used_by uuid references auth.users (id) on delete set null,
   used_at timestamptz,
   revoked_at timestamptz
 );
+-- Codes used to lapse after 7 days. Now a code works until it is used or revoked, and the
+-- membership it opens lasts until a ban.
+alter table public.invites alter column expires_at drop not null;
+alter table public.invites alter column expires_at drop default;
+update public.invites set expires_at = null where used_by is null and revoked_at is null;
 
 create or replace function public.is_member()
 returns boolean language sql stable security definer set search_path = '' as $$
@@ -115,7 +120,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from public.invites i
     where i.code = public.normalize_invite(check_invite.code)
-      and i.used_by is null and i.revoked_at is null and i.expires_at > now()
+      and i.used_by is null and i.revoked_at is null and (i.expires_at is null or i.expires_at > now())
   );
 $$;
 
@@ -134,6 +139,7 @@ begin
   for update;
 
   if inv.code is null or inv.used_by is not null or inv.revoked_at is not null or inv.expires_at <= now() then
+    -- (a null expires_at compares as unknown: no end date)
     raise exception 'invite_invalid';
   end if;
 
@@ -150,8 +156,9 @@ declare
   c text;
 begin
   if not public.is_member() then raise exception 'not_member'; end if;
+  if not public.is_admin() then raise exception 'not_allowed'; end if; -- only admins invite
   if (select count(*) from public.invites i
-      where i.created_by = auth.uid() and i.used_by is null and i.revoked_at is null and i.expires_at > now()) >= 10 then
+      where i.used_by is null and i.revoked_at is null and (i.expires_at is null or i.expires_at > now())) >= 50 then
     raise exception 'too_many_invites';
   end if;
   loop
@@ -171,26 +178,30 @@ $$;
 create or replace function public.revoke_invite(code text)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
-  if not public.is_member() then raise exception 'not_member'; end if;
+  if not public.is_admin() then raise exception 'not_allowed'; end if;
   update public.invites i set revoked_at = now()
   where i.code = public.normalize_invite(revoke_invite.code)
-    and i.used_by is null and i.revoked_at is null
-    and (i.created_by = auth.uid() or public.is_admin());
+    and i.used_by is null and i.revoked_at is null;
 end;
 $$;
 
--- Own codes; an admin sees every code.
-create or replace function public.my_invites()
+-- Every code, for admins only. (The SQL function changes language, so it is dropped first.)
+drop function if exists public.my_invites();
+create function public.my_invites()
 returns table (code text, created_at timestamptz, expires_at timestamptz, created_by_name text,
                used_by_name text, used_at timestamptz, revoked_at timestamptz)
-language sql stable security definer set search_path = '' as $$
-  select i.code, i.created_at, i.expires_at, pc.username, pu.username, i.used_at, i.revoked_at
-  from public.invites i
-  left join public.profiles pc on pc.id = i.created_by
-  left join public.profiles pu on pu.id = i.used_by
-  where public.is_member() and (i.created_by = auth.uid() or public.is_admin())
-  order by i.created_at desc
-  limit 200;
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  if not public.is_admin() then raise exception 'not_allowed'; end if;
+  return query
+    select i.code, i.created_at, i.expires_at, pc.username, pu.username, i.used_at, i.revoked_at
+    from public.invites i
+    left join public.profiles pc on pc.id = i.created_by
+    left join public.profiles pu on pu.id = i.used_by
+    order by i.created_at desc
+    limit 200;
+end;
 $$;
 
 create or replace function public.kick_member(target uuid)
@@ -291,6 +302,11 @@ begin
   end if;
 end $$;
 create index if not exists messages_reply_idx on public.messages (reply_to) where reply_to is not null;
+
+-- Pins: admins pin messages through pin_message(); nobody writes these columns directly.
+alter table public.messages add column if not exists pinned_at timestamptz;
+alter table public.messages add column if not exists pinned_by uuid references auth.users (id) on delete set null;
+create index if not exists messages_pinned_idx on public.messages (pinned_at desc) where pinned_at is not null;
 create index if not exists messages_user_idx on public.messages (user_id);
 
 create table if not exists public.reactions (
@@ -313,8 +329,7 @@ alter table public.messages enable row level security;
 alter table public.reactions enable row level security;
 alter table public.room_reads enable row level security;
 revoke all on table public.rooms, public.messages, public.reactions, public.room_reads from anon, authenticated;
-grant select, delete on table public.rooms to authenticated;
-grant insert (name) on table public.rooms to authenticated;
+grant select on table public.rooms to authenticated; -- one main chat: rooms are neither made nor deleted
 grant select on table public.messages to authenticated;
 grant insert (room_id, body, reply_to, image_path) on table public.messages to authenticated;
 grant update (body) on table public.messages to authenticated;
@@ -324,10 +339,7 @@ grant insert (message_id, emoji) on table public.reactions to authenticated;
 drop policy if exists "Members see rooms" on public.rooms;
 create policy "Members see rooms" on public.rooms for select to authenticated using (public.is_member());
 drop policy if exists "Members create rooms" on public.rooms;
-create policy "Members create rooms" on public.rooms for insert to authenticated
-  with check (public.is_member() and created_by = (select auth.uid()));
 drop policy if exists "Admins delete rooms" on public.rooms;
-create policy "Admins delete rooms" on public.rooms for delete to authenticated using (public.is_admin());
 
 drop policy if exists "Members read messages" on public.messages;
 create policy "Members read messages" on public.messages for select to authenticated using (public.is_member());
@@ -391,12 +403,27 @@ begin
     raise exception 'not_allowed';
   end if;
   if exists (select 1 from public.messages r where r.reply_to = m.id) then
-    update public.messages set deleted = true, body = '', image_path = null where messages.id = m.id;
+    update public.messages set deleted = true, body = '', image_path = null, pinned_at = null, pinned_by = null
+    where messages.id = m.id;
     delete from public.reactions where message_id = m.id;
   else
     delete from public.messages where messages.id = m.id;
   end if;
   return m.image_path;
+end;
+$$;
+
+create or replace function public.pin_message(id bigint, pin boolean)
+returns public.messages language plpgsql security definer set search_path = '' as $$
+declare
+  m public.messages;
+begin
+  if not public.is_admin() then raise exception 'not_allowed'; end if;
+  update public.messages set pinned_at = case when pin then now() end, pinned_by = case when pin then auth.uid() end
+  where messages.id = pin_message.id and not messages.deleted
+  returning * into m;
+  if m.id is null then raise exception 'not_allowed'; end if;
+  return m;
 end;
 $$;
 
@@ -451,10 +478,12 @@ begin
 end;
 $$;
 
--- What badges are computed from. Members only.
-create or replace function public.member_stats()
+-- What badges are computed from. Members only. (rooms_created became replies_given: the
+-- return type changed, so the function is dropped first.)
+drop function if exists public.member_stats();
+create function public.member_stats()
 returns table (user_id uuid, role text, joined_at timestamptz, join_rank int, messages int,
-               reactions_received int, invites_used int, rooms_created int)
+               reactions_received int, invites_used int, replies_given int)
 language sql stable security definer set search_path = '' as $$
   select m.user_id, m.role, m.joined_at,
     (row_number() over (order by m.joined_at, m.user_id))::int,
@@ -462,7 +491,7 @@ language sql stable security definer set search_path = '' as $$
     (select count(*) from public.reactions r join public.messages x on x.id = r.message_id
       where x.user_id = m.user_id and r.user_id <> m.user_id)::int,
     (select count(*) from public.invites i where i.created_by = m.user_id and i.used_by is not null)::int,
-    (select count(*) from public.rooms ro where ro.created_by = m.user_id)::int
+    (select count(*) from public.messages x where x.user_id = m.user_id and x.reply_to is not null and not x.deleted)::int
   from public.members m
   where public.is_member();
 $$;
@@ -496,7 +525,7 @@ begin
   foreach f in array array[
     'normalize_invite(text)', 'check_invite(text)', 'redeem_invite(text)', 'create_invite()',
     'revoke_invite(text)', 'my_invites()', 'kick_member(uuid)', 'unban_member(uuid)', 'admin_overview()',
-    'update_profile(text, text)', 'update_card(text, jsonb)', 'member_stats()', 'delete_message(bigint)', 'mark_read(uuid, bigint)', 'unread_counts()'
+    'update_profile(text, text)', 'update_card(text, jsonb)', 'member_stats()', 'delete_message(bigint)', 'pin_message(bigint, boolean)', 'mark_read(uuid, bigint)', 'unread_counts()'
   ] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
@@ -553,7 +582,7 @@ create policy "Members send on private channels" on realtime.messages for insert
   with check (public.is_member());
 
 -- ===========================================================================
--- Bootstrap: the owner is the first admin; one starter room.
+-- Bootstrap: the owner is the first admin; the one main chat.
 -- Keyed on the owner's fixed account id (a username can be changed and taken over), and only
 -- while there is no admin at all, so re-running this file never hands out admin rights.
 -- ===========================================================================
@@ -563,8 +592,20 @@ where u.id = 'be5ec644-851d-405d-9e2a-a72690a16909'
   and not exists (select 1 from public.members m where m.role = 'admin')
 on conflict (user_id) do update set role = 'admin';
 
-insert into public.rooms (name, created_by)
-select 'általános', u.id from auth.users u
-where u.id = 'be5ec644-851d-405d-9e2a-a72690a16909'
-  and not exists (select 1 from public.rooms)
-on conflict do nothing;
+-- Earlier there were several rooms: everything moves into the oldest one, which becomes the
+-- main chat (message ids keep the order; the others go, their read markers with them).
+do $$
+declare main uuid;
+begin
+  select r.id into main from public.rooms r order by r.created_at, r.id limit 1;
+  if main is null then
+    insert into public.rooms (name, created_by)
+    select 'Fő chat', u.id from auth.users u where u.id = 'be5ec644-851d-405d-9e2a-a72690a16909'
+    returning id into main;
+  end if;
+  if main is not null then
+    update public.rooms set name = 'Fő chat' where id = main and name <> 'Fő chat';
+    update public.messages set room_id = main where room_id <> main;
+    delete from public.rooms where id <> main;
+  end if;
+end $$;

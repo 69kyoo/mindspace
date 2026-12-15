@@ -23,4 +23,7 @@ export const currentRoom = computed(() => rooms.value.find((r) => r.id === curre
 export const isAdmin = computed(() => me.value?.role === 'admin');
 export const usernames = computed(() => [...profiles.value.values()].map((p) => p.username));
 
-export const dialog = signal(null); // null | 'profile' | 'invites' | 'admin' | 'card'
+export const pins = signal([]);              // pinned messages of the main chat, newest pin first
+export const search = signal({ open: false, query: '', results: null, busy: false });
+
+export const dialog = signal(null); // null | 'profile' | 'invites' | 'members' | 'card'

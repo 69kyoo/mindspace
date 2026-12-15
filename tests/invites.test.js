@@ -14,6 +14,10 @@ test('inviteStatus: active, used (with name), revoked, expired — used wins ove
   assert.equal(inviteStatus({ ...base, expires_at: '2026-12-01T00:00:00Z', used_at: '2026-11-30T00:00:00Z' }, now).key, 'used');
 });
 
+test('inviteStatus: a code with no end date stays active for ever', () => {
+  assert.deepEqual(inviteStatus({ ...base, expires_at: null }, new Date('2030-01-01T00:00:00Z')), { key: 'active', label: 'aktív' });
+});
+
 test('shareText is the exact Hungarian invite line', () => {
   assert.equal(shareText('ABCD-EFGH'), 'Gyere be a mindspace-be: https://mindspace.richardatkari.hu – kód: ABCD-EFGH');
 });

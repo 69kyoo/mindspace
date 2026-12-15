@@ -8,7 +8,7 @@ const firstRoom = async (api) => (await api.listRooms())[0];
 test('seeded room pages the latest 50, then older pages by id', async () => {
   const api = createFakeApi();
   const room = await firstRoom(api);
-  assert.equal(room.name, 'általános');
+  assert.equal(room.name, 'Fő chat');
   const page = await api.listMessages(room.id, { limit: 50 });
   assert.deepEqual([page[0].id, page.at(-1).id, page.length], [71, 120, 50]);
   const older = await api.listMessages(room.id, { before: 71, limit: 50 });
@@ -24,7 +24,7 @@ test('a reply points at any message in the room and stays in the main list', asy
   assert.deepEqual([a.reply_to, b.reply_to], [q.id, a.id]);
   const main = await api.listMessages(room.id, { limit: 3 });
   assert.deepEqual(main.map((m) => m.body), ['kérdés', 'válasz', 'válasz a válaszra']);
-  await assert.rejects(api.sendMessage({ roomId: 'r-zene', body: 'x', replyTo: q.id }), { code: 'invalid_reply' });
+  await assert.rejects(api.sendMessage({ roomId: room.id, body: 'x', replyTo: 424242 }), { code: 'invalid_reply' });
   assert.equal((await api.getMessage(q.id)).body, 'kérdés');
   assert.equal(await api.getMessage(99999), null);
 });
@@ -52,12 +52,20 @@ test('non-member demo has no role and sees nothing until redeeming', async () =>
   assert.equal((await api.me()).role, 'member');
 });
 
-test('createRoom validates and rejects duplicates', async () => {
+test('there is one main chat: no rooms to create or delete', async () => {
   const api = createFakeApi();
-  await assert.rejects(api.createRoom('x'), { code: 'room_invalid' });
-  await assert.rejects(api.createRoom('Általános'), { code: 'room_taken' });
-  const r = await api.createRoom('  filmek ');
-  assert.equal(r.name, 'filmek');
+  const rooms = await api.listRooms();
+  assert.deepEqual(rooms.map((r) => r.name), ['Fő chat']);
+  assert.equal(api.createRoom, undefined);
+  assert.equal(api.deleteRoom, undefined);
+});
+
+test('profile edits validate names and pictures', async () => {
+  const api = createFakeApi();
+  await assert.rejects(api.updateProfile({ username: 'BENCE' }), { code: 'username_taken' });
+  await assert.rejects(api.updateProfile({ username: 'kyoo', avatarUrl: 'https://evil.example/x.png' }), { code: 'avatar_invalid' });
+  await api.updateProfile({ username: 'Kyoo_2' });
+  assert.equal((await api.me()).username, 'Kyoo_2');
 });
 
 test('deleteMessage: nobody replied → gone; replied to → placeholder, replies stay', async () => {
@@ -139,8 +147,8 @@ test('presence reports who is online and relays typing', async () => {
   const typing = [];
   const p = api.presence({ onSync: (list) => synced.push(list), onTyping: (t) => typing.push(t) });
   assert.ok(synced.at(-1).some((u) => u.id === 'u-kyoo'));
-  api.simulateTyping('r-zene', 'u-anna');
-  assert.deepEqual(typing.at(-1), { roomId: 'r-zene', userId: 'u-anna' });
+  api.simulateTyping('r-fo', 'u-anna');
+  assert.deepEqual(typing.at(-1), { roomId: 'r-fo', userId: 'u-anna' });
   p.leave();
 });
 
@@ -153,15 +161,74 @@ test('updateProfile validates the name and refuses a taken one (case-insensitive
   assert.equal((await api.me()).username, 'Kyoo_2');
 });
 
-test('createInvite returns a valid code listed as active; revoke marks it', async () => {
+test('an admin code never expires: listed as active with no end date; revoke marks it', async () => {
   const api = createFakeApi();
   const code = await api.createInvite();
   assert.equal(normalizeInviteCode(code), code);
   let row = (await api.myInvites()).find((i) => i.code === code);
-  assert.deepEqual([row.used_by_name, row.revoked_at], [null, null]);
+  assert.deepEqual([row.used_by_name, row.revoked_at, row.expires_at], [null, null, null]);
+  // a code made two weeks ago still works
+  assert.equal((await api.myInvites()).find((i) => i.code === 'KYOO-RG7P').expires_at, null);
   await api.revokeInvite(code);
   row = (await api.myInvites()).find((i) => i.code === code);
   assert.ok(row.revoked_at);
+});
+
+test('only admins make, see and revoke invite codes', async () => {
+  const api = createFakeApi({ member: false });
+  await api.redeemInvite('ABCD-2345');
+  await assert.rejects(api.createInvite(), { code: 'not_allowed' });
+  await assert.rejects(api.myInvites(), { code: 'not_allowed' });
+  await assert.rejects(api.revokeInvite('BENC-2345'), { code: 'not_allowed' });
+});
+
+test('a redeemed membership lasts until a ban, however much time passes', async () => {
+  let t = new Date('2026-12-15T12:00:00Z');
+  const api = createFakeApi({ member: false, now: () => t });
+  await api.redeemInvite('ABCD-2345');
+  t = new Date('2027-06-15T12:00:00Z');
+  assert.equal((await api.me()).role, 'member');
+  assert.equal((await api.listRooms()).length, 1);
+});
+
+test('admins pin and unpin messages; everyone lists the pins, newest pin first', async () => {
+  const api = createFakeApi();
+  const room = await firstRoom(api);
+  const seen = [];
+  api.subscribe({ onMessage: (m) => seen.push(m) });
+  const [a, b] = await api.listMessages(room.id, { limit: 2 });
+  await api.pinMessage(a.id, true);
+  await api.pinMessage(b.id, true);
+  assert.ok(seen.at(-1).pinned_at);
+  assert.deepEqual((await api.listPinned(room.id)).map((m) => m.id), [b.id, a.id, 7]); // 7: the seeded welcome
+  await api.pinMessage(b.id, false);
+  assert.deepEqual((await api.listPinned(room.id)).map((m) => m.id), [a.id, 7]);
+  assert.equal(seen.at(-1).pinned_at, null);
+
+  const guest = createFakeApi({ member: false });
+  await guest.redeemInvite('ABCD-2345');
+  await assert.rejects(guest.pinMessage(a.id, true), { code: 'not_allowed' });
+});
+
+test('searchMessages finds text case-insensitively, newest first, skips deleted and short queries', async () => {
+  const api = createFakeApi();
+  const room = await firstRoom(api);
+  const m = await api.sendMessage({ roomId: room.id, body: 'A Nagy Kaland holnap' });
+  const gone = await api.sendMessage({ roomId: room.id, body: 'nagy kaland, törlendő' });
+  await api.deleteMessage(gone.id);
+  const hits = await api.searchMessages(room.id, 'nagy kaland');
+  assert.deepEqual(hits.map((h) => h.id), [m.id]);
+  assert.deepEqual(await api.searchMessages(room.id, ' n '), []);
+  const many = await api.searchMessages(room.id, 'ki jön');
+  assert.ok(many.length > 1 && many.every((h, i) => i === 0 || h.id < many[i - 1].id));
+});
+
+test('getMessagesAround loads the page that holds an old message', async () => {
+  const api = createFakeApi();
+  const room = await firstRoom(api);
+  const page = await api.listMessages(room.id, { around: 5, limit: 50 });
+  assert.ok(page.some((m) => m.id === 5));
+  assert.ok(page.every((m, i) => i === 0 || m.id > page[i - 1].id));
 });
 
 test('kick bans the member and revokes their codes; unban lifts the ban', async () => {
@@ -194,7 +261,7 @@ test('profile changes reach subscribers', async () => {
   assert.equal(seen.at(-1).bio, 'új');
 });
 
-test('memberStats counts messages, reactions from others, used invites, rooms and join order', async () => {
+test('memberStats counts messages, reactions from others, used invites, replies and join order', async () => {
   const api = createFakeApi();
   const room = await firstRoom(api);
   const before = (await api.memberStats()).get('u-bence');
@@ -204,7 +271,9 @@ test('memberStats counts messages, reactions from others, used invites, rooms an
   const bence = stats.get('u-bence');
   assert.equal(bence.reactions_received, before.reactions_received + 1);
   assert.equal(bence.invites_used, 1);
-  assert.equal(bence.rooms_created, 1);
+  assert.equal(bence.rooms_created, undefined);
+  await api.sendMessage({ roomId: room.id, body: 'erre', replyTo: m.id });
+  assert.equal((await api.memberStats()).get('u-kyoo').replies_given, stats.get('u-kyoo').replies_given + 1);
   assert.ok(bence.messages >= 40);
   assert.equal(stats.get('u-kyoo').role, 'admin');
   assert.deepEqual([...stats.values()].map((s) => s.join_rank).sort(), [1, 2, 3]);

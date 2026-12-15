@@ -1,6 +1,6 @@
 import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { usernames, me } from '../state.js';
+import { usernames, me, profiles } from '../state.js';
 import { getApi, edit, openCard, quoteOf, jumpTo } from '../actions.js';
 import { parseMessage, mentions, replySnippet } from '../../lib/messageText.js';
 import { tintLight } from '../../lib/profileCard.js';
@@ -14,7 +14,10 @@ import { formatTime } from '../../lib/time.js';
 export function Body({ text }) {
   return parseMessage(text, usernames.value).map((t) => {
     if (t.type === 'link') return html`<a href=${t.value} target="_blank" rel="noopener noreferrer nofollow">${t.value}</a>`;
-    if (t.type === 'mention') return html`<span class="mention">@${t.value}</span>`;
+    if (t.type === 'mention') {
+      const who = [...profiles.value.values()].find((p) => p.username.toLowerCase() === t.value.toLowerCase());
+      return html`<button type="button" class="mention" onClick=${() => who && openCard(who.id)}>@${t.value}</button>`;
+    }
     return t.value;
   });
 }
@@ -73,8 +76,8 @@ export function Message({ msg, grouped }) {
   const [fresh] = useState(() => Date.now() - Date.parse(msg.created_at) < 8000);
   const { profile: author, card } = cardOf(msg.user_id);
   const forMe = !msg.deleted && msg.user_id !== me.value?.id && mentions(msg.body, me.value?.username);
-  const showHead = !grouped || msg.reply_to != null;
-  const cls = `msg${grouped && !showHead ? ' grouped' : ''}${forMe ? ' mentions-me' : ''}${editing ? ' editing' : ''}${fresh ? ' is-new' : ''}`;
+  const showHead = !grouped || msg.reply_to != null || !!msg.pinned_at;
+  const cls = `msg${grouped && !showHead ? ' grouped' : ''}${forMe ? ' mentions-me' : ''}${msg.pinned_at ? ' pinned' : ''}${editing ? ' editing' : ''}${fresh ? ' is-new' : ''}`;
   return html`
     <article class=${cls} data-id=${msg.id} tabindex="-1" style=${`--tint:${tintLight(card.tint)}`}>
       <div class="msg-side">${showHead
@@ -90,6 +93,7 @@ export function Message({ msg, grouped }) {
             </button>
             ${card.featured[0] && html`<${Medal} id=${card.featured[0]} size=${16} />`}
             <time class="msg-time" datetime=${msg.created_at}>${formatTime(msg.created_at)}</time>
+            ${msg.pinned_at && html`<span class="pin-tag">kitűzve</span>`}
           </header>`}
         ${msg.deleted
           ? html`<p class="msg-body deleted">Az üzenetet törölték</p>`

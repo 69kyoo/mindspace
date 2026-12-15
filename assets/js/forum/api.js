@@ -49,19 +49,17 @@ export const api = {
     return data;
   },
 
-  async createRoom(name) {
-    const { data, error } = await supabase.from('rooms').insert({ name: String(name).trim() }).select().single();
-    fail(error, { duplicate: 'room_taken', check: 'room_invalid' });
-    return data;
-  },
-
-  async deleteRoom(id) {
-    const { data, error } = await supabase.from('rooms').delete().eq('id', id).select('id');
-    fail(error);
-    if (!data?.length) throw { code: 'not_allowed' };
-  },
-
-  async listMessages(roomId, { before, limit = 50 } = {}) {
+  // before: the page older than an id; around: a page that holds that id (jumping to an old message)
+  async listMessages(roomId, { before, around, limit = 50 } = {}) {
+    if (around != null) {
+      const half = Math.ceil(limit / 2);
+      const [{ data: older, error: e1 }, { data: newer, error: e2 }] = await Promise.all([
+        supabase.from('messages').select('*').eq('room_id', roomId).lte('id', around).order('id', { ascending: false }).limit(half),
+        supabase.from('messages').select('*').eq('room_id', roomId).gt('id', around).order('id').limit(limit - half),
+      ]);
+      fail(e1); fail(e2);
+      return [...older.reverse(), ...newer];
+    }
     let q = supabase.from('messages').select('*').eq('room_id', roomId);
     if (before) q = q.lt('id', before);
     const { data, error } = await q.order('id', { ascending: false }).limit(limit);
@@ -96,6 +94,30 @@ export const api = {
     fail(error);
     if (path) await supabase.storage.from('chat').remove([path]);
     return path;
+  },
+
+  // Admins only (pin_message checks); everyone sees the pins.
+  async pinMessage(id, on) {
+    const { data, error } = await supabase.rpc('pin_message', { id, pin: !!on });
+    fail(error);
+    return data;
+  },
+
+  async listPinned(roomId) {
+    const { data, error } = await supabase.from('messages').select('*').eq('room_id', roomId)
+      .not('pinned_at', 'is', null).eq('deleted', false).order('pinned_at', { ascending: false }).limit(50);
+    fail(error);
+    return data;
+  },
+
+  async searchMessages(roomId, query, { limit = 30 } = {}) {
+    const q = String(query ?? '').trim();
+    if (q.length < 2) return [];
+    const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const { data, error } = await supabase.from('messages').select('*').eq('room_id', roomId).eq('deleted', false)
+      .ilike('body', pattern).order('id', { ascending: false }).limit(limit);
+    fail(error);
+    return data;
   },
 
   async react(messageId, emoji) {

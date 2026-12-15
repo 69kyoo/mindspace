@@ -1,6 +1,5 @@
 // In-memory stand-in for api.js (forum.html?demo). Same methods, same shapes, no network.
 // Deterministic seed so tests and screenshots are stable.
-import { validateRoomName } from '../lib/roomName.js';
 import { normalizeInviteCode, INVITE_ALPHABET } from '../lib/inviteCode.js';
 import { validateUpload } from '../lib/upload.js';
 import { EMOJI } from '../lib/reactions.js';
@@ -36,24 +35,23 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
     { code: 'KYOO-RG7P', created_by: meId, created_at: new Date(now() - 12 * day).toISOString(), used_by: null, used_at: null, revoked_at: null },
   ];
   const nameOf = (id) => users.find((u) => u.id === id)?.username ?? null;
-  const rooms = [
-    { id: 'r-altalanos', name: 'általános', created_by: meId, created_at: '2026-12-01T10:00:00Z' },
-    { id: 'r-zene', name: 'zene', created_by: 'u-bence', created_at: '2026-12-02T10:00:00Z' },
-    { id: 'r-jatekok', name: 'játékok', created_by: 'u-anna', created_at: '2026-12-03T10:00:00Z' },
-  ];
+  // one main chat for everyone
+  const rooms = [{ id: 'r-fo', name: 'Fő chat', created_by: meId, created_at: '2026-12-01T10:00:00Z' }];
   const messages = [];
   let nextId = 1;
   const start = now().getTime() - 3 * 864e5;
   const push = (room_id, user_id, body, extra = {}, at) => {
     const m = {
       id: nextId++, room_id, user_id, reply_to: null, body, image_path: null,
-      created_at: new Date(at ?? now().getTime()).toISOString(), edited_at: null, deleted: false, ...extra,
+      created_at: new Date(at ?? now().getTime()).toISOString(), edited_at: null, deleted: false,
+      pinned_at: null, pinned_by: null, ...extra,
     };
     messages.push(m);
     return m;
   };
-  for (let i = 0; i < 120; i++) push('r-altalanos', users[i % 3].id, LINES[i % LINES.length], {}, start + i * 30 * 60e3);
-  for (let i = 0; i < 6; i++) push('r-zene', users[(i + 1) % 3].id, LINES[(i + 3) % LINES.length], {}, start + i * 3600e3);
+  for (let i = 0; i < 120; i++) push('r-fo', users[i % 3].id, LINES[i % LINES.length], {}, start + i * 30 * 60e3);
+  Object.assign(messages[6], { body: 'Üdv a mindspace-ben! Itt minden beszélgetés egy helyen van. Kérdés? @kyoo', user_id: meId,
+    pinned_at: new Date(start + 7 * 30 * 60e3).toISOString(), pinned_by: meId });
 
   const reactions = [];
   const reads = new Map();
@@ -80,27 +78,37 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
     async listRooms() {
       return guard() ?? clone(rooms).sort((a, b) => a.created_at.localeCompare(b.created_at));
     },
-    async createRoom(name) {
-      if (guard()) return guard();
-      const n = String(name).trim();
-      if (validateRoomName(n)) return fail('room_invalid');
-      if (rooms.some((r) => r.name.toLowerCase() === n.toLowerCase())) return fail('room_taken');
-      const room = { id: `r-${nextId++}`, name: n, created_by: meId, created_at: now().toISOString() };
-      rooms.push(room);
-      emit('onRoom', { type: 'INSERT', room });
-      return clone(room);
-    },
-    async deleteRoom(id) {
-      if (members.get(meId) !== 'admin') return fail('not_allowed');
-      const i = rooms.findIndex((r) => r.id === id);
-      if (i >= 0) rooms.splice(i, 1);
-      emit('onRoom', { type: 'DELETE', room: { id } });
-    },
-    async listMessages(roomId, { before, limit = 50 } = {}) {
+    // before: the page older than an id; around: a page that holds that id (jumping to an old message)
+    async listMessages(roomId, { before, around, limit = 50 } = {}) {
       if (guard()) return guard();
       let list = messages.filter((m) => m.room_id === roomId);
+      if (around != null) {
+        const older = list.filter((m) => m.id <= around).slice(-Math.ceil(limit / 2));
+        const newer = list.filter((m) => m.id > around).slice(0, limit - older.length);
+        return clone([...older, ...newer]);
+      }
       if (before) list = list.filter((m) => m.id < before);
       return clone(list.slice(-limit));
+    },
+    async pinMessage(id, on) {
+      if (members.get(meId) !== 'admin') return fail('not_allowed');
+      const m = messages.find((x) => x.id === id);
+      if (!m || m.deleted) return fail('not_allowed');
+      Object.assign(m, on ? { pinned_at: now().toISOString(), pinned_by: meId } : { pinned_at: null, pinned_by: null });
+      emit('onMessage', m);
+      return clone(m);
+    },
+    async listPinned(roomId) {
+      if (guard()) return guard();
+      return clone(messages.filter((m) => m.room_id === roomId && m.pinned_at && !m.deleted)
+        .sort((a, b) => b.pinned_at.localeCompare(a.pinned_at) || b.id - a.id));
+    },
+    async searchMessages(roomId, query, { limit = 30 } = {}) {
+      if (guard()) return guard();
+      const q = String(query ?? '').trim().toLowerCase();
+      if (q.length < 2) return [];
+      return clone(messages.filter((m) => m.room_id === roomId && !m.deleted && m.body.toLowerCase().includes(q))
+        .sort((a, b) => b.id - a.id).slice(0, limit));
     },
     async getMessage(id) {
       if (guard()) return guard();
@@ -131,7 +139,7 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
       const path = m.image_path;
       for (let i = reactions.length - 1; i >= 0; i--) if (reactions[i].message_id === id) reactions.splice(i, 1);
       if (messages.some((x) => x.reply_to === id)) {
-        Object.assign(m, { deleted: true, body: '', image_path: null });
+        Object.assign(m, { deleted: true, body: '', image_path: null, pinned_at: null, pinned_by: null });
         emit('onMessage', m);
       } else {
         messages.splice(messages.indexOf(m), 1);
@@ -215,7 +223,7 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
         messages: messages.filter((m) => m.user_id === id && !m.deleted).length,
         reactions_received: reactions.filter((r) => r.user_id !== id && messages.find((m) => m.id === r.message_id)?.user_id === id).length,
         invites_used: invites.filter((x) => x.created_by === id && x.used_by).length,
-        rooms_created: rooms.filter((r) => r.created_by === id).length,
+        replies_given: messages.filter((m) => m.user_id === id && m.reply_to != null && !m.deleted).length,
       }]));
     },
     async uploadAvatar(file) {
@@ -225,11 +233,11 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
       return path;
     },
     async removeAvatar() {},
+    // Only admins make codes. A code has no end date: it works until used or revoked.
     async createInvite() {
-      if (guard()) return guard();
-      const active = invites.filter((i) => i.created_by === meId && !i.used_by && !i.revoked_at
-        && now() - new Date(i.created_at) < 7 * day);
-      if (active.length >= 10) return fail('too_many_invites');
+      if (members.get(meId) !== 'admin') return fail('not_allowed');
+      const active = invites.filter((i) => !i.used_by && !i.revoked_at);
+      if (active.length >= 50) return fail('too_many_invites');
       const pick = () => Array.from({ length: 4 }, () => INVITE_ALPHABET[Math.floor(Math.random() * INVITE_ALPHABET.length)]).join('');
       const code = `${pick()}-${pick()}`;
       invites.unshift({ code, created_by: meId, created_at: now().toISOString(), used_by: null, used_at: null, revoked_at: null });
@@ -237,15 +245,13 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
     },
     async revokeInvite(code) {
       const i = invites.find((x) => x.code === code);
-      if (!i || (i.created_by !== meId && members.get(meId) !== 'admin')) return fail('not_allowed');
+      if (members.get(meId) !== 'admin' || !i) return fail('not_allowed');
       if (!i.used_by && !i.revoked_at) i.revoked_at = now().toISOString();
     },
     async myInvites() {
-      if (guard()) return guard();
-      const admin = members.get(meId) === 'admin';
-      return invites.filter((i) => admin || i.created_by === meId).map((i) => ({
-        code: i.code, created_at: i.created_at,
-        expires_at: new Date(new Date(i.created_at).getTime() + 7 * day).toISOString(),
+      if (members.get(meId) !== 'admin') return fail('not_allowed');
+      return invites.map((i) => ({
+        code: i.code, created_at: i.created_at, expires_at: null,
         created_by_name: nameOf(i.created_by), used_by_name: nameOf(i.used_by), used_at: i.used_at, revoked_at: i.revoked_at,
       }));
     },

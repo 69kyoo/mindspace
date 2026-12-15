@@ -81,9 +81,65 @@ async function enterChat() {
   refreshUnread();
   refreshStats();
   S.phase.value = 'chat';
-  const fromHash = new URLSearchParams(location.hash.slice(1)).get('r');
-  const first = rooms.find((r) => r.id === fromHash) ?? rooms[0];
-  if (first) openRoom(first.id);
+  // one main chat: the first (and only) room
+  if (rooms[0]) {
+    openRoom(rooms[0].id);
+    loadPins();
+  }
+}
+
+export function loadPins() {
+  const roomId = S.currentRoomId.value;
+  if (!roomId) return;
+  api.listPinned(roomId).then((list) => { S.pins.value = list; }).catch(() => {});
+}
+
+// A pin or unpin arrives as an ordinary message update.
+function applyPin(msg) {
+  const rest = S.pins.value.filter((m) => m.id !== msg.id);
+  const on = msg.pinned_at && !msg.deleted && msg.room_id === S.currentRoomId.value;
+  const next = on ? [...rest, msg] : rest;
+  if (!on && rest.length === S.pins.value.length) return;
+  S.pins.value = next.sort((a, b) => b.pinned_at.localeCompare(a.pinned_at) || b.id - a.id);
+}
+
+export async function pin(msg, on) {
+  applyMessage(await api.pinMessage(msg.id, on));
+}
+
+let searchSeq = 0;
+export async function runSearch(query) {
+  const seq = ++searchSeq;
+  S.search.value = { ...S.search.value, query, busy: true };
+  try {
+    const results = await api.searchMessages(S.currentRoomId.value, query);
+    if (seq === searchSeq) S.search.value = { ...S.search.value, results, busy: false };
+  } catch (err) {
+    if (seq === searchSeq) S.search.value = { ...S.search.value, results: [], busy: false };
+    S.notice.value = authErrorMessage(err);
+  }
+}
+export function openSearch(query = '') {
+  S.search.value = { open: true, query, results: null, busy: false };
+  if (query) runSearch(query);
+}
+export function closeSearch() {
+  searchSeq++;
+  S.search.value = { open: false, query: '', results: null, busy: false };
+}
+
+// Jumps to any message of the main chat: older pages load until it is on the page.
+export async function goTo(id) {
+  const roomId = S.currentRoomId.value;
+  if (jumpTo(id)) return true;
+  for (let i = 0; i < 60; i++) {
+    const cur = S.messagesByRoom.value[roomId] ?? [];
+    if (cur.some((m) => m.id === id)) break;
+    if (!cur.length || cur[0].id < id || !S.olderLeft.value[roomId]) return false;
+    await loadOlder(roomId);
+  }
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return jumpTo(id, { instant: true }); // far back: no long smooth ride through the history
 }
 
 function refreshUnread() {
@@ -122,7 +178,6 @@ export function openRoom(id) {
   S.currentRoomId.value = id;
   S.drawerOpen.value = false;
   if (S.replyTo.value?.room_id !== id) S.replyTo.value = null;
-  history.replaceState(null, '', `#r=${id}`);
   if (!S.messagesByRoom.value[id]) loadLatest(id);
 }
 
@@ -256,10 +311,11 @@ export function quoteOf(id, roomId) {
 }
 
 // Scrolls to a message of the open room and lets it light up for a moment.
-export function jumpTo(id) {
+export function jumpTo(id, { instant = false } = {}) {
   const el = document.querySelector(`.timeline [data-id="${id}"]`);
   if (!el) return false;
-  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  const calm = instant || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
   el.classList.remove('flash');
   void el.offsetWidth;
   el.classList.add('flash');
@@ -293,12 +349,14 @@ function applyReaction({ type, row }) {
 
 export function applyMessage(msg) {
   if (!S.profiles.value.has(msg.user_id)) refreshProfiles();
+  applyPin(msg);
   countUnread(msg);
   if (S.messagesByRoom.value[msg.room_id]) setRoomMessages(msg.room_id, (cur) => mergeMessage(cur, msg));
   if (S.quoted.value.has(msg.id)) S.quoted.value = new Map(S.quoted.value).set(msg.id, msg);
 }
 
 function dropMessage(id) {
+  if (S.pins.value.some((m) => m.id === id)) S.pins.value = S.pins.value.filter((m) => m.id !== id);
   const next = {};
   for (const [roomId, list] of Object.entries(S.messagesByRoom.value)) next[roomId] = removeMessage(list, id);
   S.messagesByRoom.value = next;
@@ -342,21 +400,10 @@ export function refreshProfiles() {
 function applyRoom({ type, room }) {
   if (type === 'DELETE') {
     S.rooms.value = S.rooms.value.filter((r) => r.id !== room.id);
-    if (S.currentRoomId.value === room.id && S.rooms.value[0]) openRoom(S.rooms.value[0].id);
+    if (S.currentRoomId.value === room.id && S.rooms.value[0]) { openRoom(S.rooms.value[0].id); loadPins(); }
   } else if (!S.rooms.value.some((r) => r.id === room.id)) {
     S.rooms.value = [...S.rooms.value, room];
   }
-}
-
-export async function createRoom(name) {
-  const room = await api.createRoom(name);
-  applyRoom({ type: 'INSERT', room });
-  openRoom(room.id);
-}
-
-export async function deleteRoom(id) {
-  await api.deleteRoom(id);
-  applyRoom({ type: 'DELETE', room: { id } });
 }
 
 export async function signOut() {

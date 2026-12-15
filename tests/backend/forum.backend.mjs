@@ -140,11 +140,17 @@ const code1 = r.body;
 ok('admin creates invite XXXX-XXXX', /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/.test(code1), JSON.stringify(r.body));
 r = await rpc('check_invite', { code: code1.toLowerCase().replace('-', ' ') });
 ok('check_invite true for fresh code (any spacing/case)', r.body === true, JSON.stringify(r.body));
+// one main chat: nobody creates or deletes rooms, not even an admin
 r = await insert('rooms', { name: `teszt ${tag}`.slice(0, 24) }, O.token);
 ok('outsider cannot create a room', r.status >= 400, JSON.stringify(r.body));
 r = await insert('rooms', { name: `teszt ${tag}`.slice(0, 24) }, A.token);
+ok('admin cannot create a room either', r.status >= 400, JSON.stringify(r.body));
+r = await rows('rooms?select=id,name', A.token);
 const room = r.body?.[0];
-ok('admin creates a room', !!room?.id, JSON.stringify(r.body));
+ok('exactly one room: the main chat', r.body?.length === 1 && room.name === 'Fő chat', JSON.stringify(r.body));
+r = await del(`rooms?id=eq.${room.id}`, A.token);
+r = await rows('rooms?select=id', A.token);
+ok('the main chat cannot be deleted', r.body?.length === 1, JSON.stringify(r.body));
 r = await insert('messages', { room_id: room.id, body: 'kívülről' }, O.token);
 ok('outsider cannot post', r.status >= 400, JSON.stringify(r.body));
 r = await rpc('redeem_invite', { code: 'abc' }, O.token);
@@ -163,17 +169,20 @@ await rpc('revoke_invite', { code: revoked }, A.token);
 r = await rpc('redeem_invite', { code: revoked }, M2.token);
 ok('revoked code → invite_invalid', errMsg(r) === 'invite_invalid', errMsg(r));
 r = await rpc('create_invite', {}, M1.token);
-const codeByM1 = r.body;
-ok('member creates invite', /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(codeByM1), JSON.stringify(r.body));
-r = await rpc('redeem_invite', { code: codeByM1 }, M1.token);
+ok('a member cannot make codes, only admins', errMsg(r) === 'not_allowed', errMsg(r));
+r = await rpc('create_invite', {}, A.token);
+const codeA = r.body;
+r = await rpc('redeem_invite', { code: codeA }, M1.token);
 ok('member redeeming again → already_member', errMsg(r) === 'already_member', errMsg(r));
-r = await rpc('revoke_invite', { code: codeByM1 }, O.token);
-r = await rpc('check_invite', { code: codeByM1 });
-ok("outsider cannot revoke someone's code", r.body === true, JSON.stringify(r.body));
+r = await rpc('revoke_invite', { code: codeA }, O.token);
+r = await rpc('revoke_invite', { code: codeA }, M1.token);
+r = await rpc('check_invite', { code: codeA });
+ok('only an admin revokes codes', r.body === true, JSON.stringify(r.body));
 r = await rpc('my_invites', {}, M1.token);
-ok('my_invites lists own codes', Array.isArray(r.body) && r.body.some((i) => i.code === codeByM1) && !r.body.some((i) => i.code === code1), JSON.stringify(r.body));
+ok('members cannot list codes', errMsg(r) === 'not_allowed', errMsg(r));
 r = await rpc('my_invites', {}, A.token);
-ok('admin my_invites lists every code', Array.isArray(r.body) && r.body.some((i) => i.code === codeByM1), JSON.stringify(r.body).slice(0, 120));
+const listed = Array.isArray(r.body) && r.body.find((i) => i.code === codeA);
+ok('admin lists every code; a new code has no end date', listed && listed.expires_at === null, JSON.stringify(r.body).slice(0, 160));
 
 // --- messages -------------------------------------------------------------
 r = await rows('rooms?select=id', M1.token);
@@ -214,11 +223,22 @@ const reply = r.body?.[0];
 ok('reply points at the message it answers', reply?.reply_to === parent.id, JSON.stringify(r.body));
 r = await insert('messages', { room_id: room.id, body: 'válasz a válaszra', reply_to: reply.id }, M1.token);
 ok('a reply can be answered too', r.body?.[0]?.reply_to === reply.id, JSON.stringify(r.body));
-r = await insert('rooms', { name: `máshol ${tag}`.slice(0, 24) }, A.token);
-const otherRoom = r.body?.[0];
-r = await insert('messages', { room_id: otherRoom.id, body: 'átnyúlás', reply_to: parent.id }, A.token);
-ok('no replies across rooms', errMsg(r) === 'invalid_reply', JSON.stringify(r.body));
-await del(`rooms?id=eq.${otherRoom.id}`, A.token);
+r = await insert('messages', { room_id: room.id, body: 'semmire', reply_to: 2147483000 }, A.token);
+ok('no replies to messages that do not exist', errMsg(r) === 'invalid_reply', JSON.stringify(r.body));
+
+// pins: admins only, through pin_message; the flag cannot be written directly
+r = await rpc('pin_message', { id: reply.id, pin: true }, M1.token);
+ok('member cannot pin', errMsg(r) === 'not_allowed', errMsg(r));
+r = await patch(`messages?id=eq.${reply.id}`, { pinned_at: new Date().toISOString() }, A.token);
+ok('pinned_at is not directly writable', r.status >= 400, JSON.stringify(r.body));
+r = await rpc('pin_message', { id: reply.id, pin: true }, A.token);
+ok('admin pins', !!r.body?.pinned_at && r.body.pinned_by === A.id, JSON.stringify(r.body));
+r = await rows(`messages?select=id&pinned_at=not.is.null&id=eq.${reply.id}`, M1.token);
+ok('members see the pin', r.body?.length === 1, JSON.stringify(r.body));
+r = await rpc('pin_message', { id: reply.id, pin: false }, A.token);
+ok('admin unpins', r.body?.pinned_at === null, JSON.stringify(r.body));
+r = await rows(`messages?select=id&body=ilike.*VÁLASZ A V*&user_id=eq.${M1.id}`, M1.token);
+ok('search by text (ilike) works for members', r.body?.length === 1, JSON.stringify(r.body));
 r = await rpc('delete_message', { id: parent.id }, M1.token);
 ok('delete_message returns the image path to remove', typeof r.body === 'string' && r.body.endsWith('.png'), JSON.stringify(r.body));
 r = await rows(`messages?select=id,body,image_path,deleted&id=in.(${parent.id},${reply.id})&order=id`, M1.token);
@@ -285,7 +305,7 @@ r = await rpc('update_card', { new_bio: '', new_card: goodCard }, O.token);
 ok('outsider cannot save a card', errMsg(r) === 'not_member', errMsg(r));
 r = await rpc('member_stats', {}, M1.token);
 const mine = r.body?.find?.((x) => x.user_id === M1.id);
-ok('member_stats lists members with counts', mine && mine.messages >= 1 && mine.role === 'member' && mine.join_rank >= 1, JSON.stringify(r.body).slice(0, 200));
+ok('member_stats lists members with counts', mine && mine.messages >= 1 && mine.replies_given >= 1 && mine.role === 'member' && mine.join_rank >= 1, JSON.stringify(r.body).slice(0, 200));
 r = await rpc('member_stats', {}, O.token);
 ok('member_stats is empty for outsiders', Array.isArray(r.body) && r.body.length === 0, JSON.stringify(r.body).slice(0, 80));
 
@@ -337,7 +357,8 @@ chM.close(); chO.close(); chPub.close();
 r = await rpc('create_invite', {}, A.token);
 await rpc('redeem_invite', { code: r.body }, M2.token);
 r = await rpc('create_invite', {}, M2.token);
-const m2code = r.body;
+ok('the new member cannot make codes either', errMsg(r) === 'not_allowed', errMsg(r));
+r = await rpc('create_invite', {}, A.token);
 r = await rpc('kick_member', { target: M2.id }, M1.token);
 ok('non-admin cannot kick', errMsg(r) === 'not_allowed', errMsg(r));
 r = await rpc('kick_member', { target: A.id }, A.token);
@@ -346,8 +367,6 @@ r = await rpc('kick_member', { target: M2.id }, A.token);
 ok('admin kicks', r.status < 300, errMsg(r));
 r = await rows('messages?select=id', M2.token);
 ok('kicked member loses access', r.body.length === 0, JSON.stringify(r.body).slice(0, 80));
-r = await rpc('check_invite', { code: m2code });
-ok("kicked member's unused codes are revoked", r.body === false, JSON.stringify(r.body));
 r = await rpc('create_invite', {}, A.token);
 const back = r.body;
 r = await rpc('redeem_invite', { code: back }, M2.token);
@@ -362,15 +381,6 @@ await rpc('unban_member', { target: M2.id }, A.token);
 r = await rpc('redeem_invite', { code: back }, M2.token);
 ok('after unban the member can redeem a new code', r.status < 300, errMsg(r));
 
-// --- rooms ------------------------------------------------------------------
-r = await insert('rooms', { name: 'zene!' }, M1.token);
-ok('invalid room name rejected', r.status >= 400, JSON.stringify(r.body));
-r = await insert('rooms', { name: `m1 ${tag}`.slice(0, 24) }, M1.token);
-const room2 = r.body?.[0];
-ok('member creates a room', !!room2?.id, JSON.stringify(r.body));
-r = await del(`rooms?id=eq.${room2.id}`, M1.token);
-ok('member cannot delete a room', denied(r), JSON.stringify(r.body));
-
 // --- files: owners delete their own (the app removes a deleted message's image this way) ---
 r = await call(`/storage/v1/object/chat/${imgPath}`, { method: 'DELETE', token: M1.token, raw: true });
 // Checked as M1: A fetched it above and the storage CDN may keep that copy briefly.
@@ -380,10 +390,7 @@ r = await call(`/storage/v1/object/avatars/${avPath}`, { method: 'DELETE', token
 const goneAv = await call(`/storage/v1/object/authenticated/avatars/${avPath}`, { token: M1.token });
 ok('owner deletes own avatar (file really gone)', r.status < 300 && goneAv.status >= 400, `${r.status} ${JSON.stringify(r.body)} / after: ${goneAv.status}`);
 
-// --- cleanup ----------------------------------------------------------------
-r = await del(`rooms?id=in.(${room.id},${room2.id})`, A.token);
-ok('admin deletes rooms', r.body?.length === 2, JSON.stringify(r.body).slice(0, 80));
-
+// The test messages live in the main chat; deleting the test accounts (cleanup SQL) removes them.
 console.log(`\n${failures === 0 ? 'ALL PASS' : `${failures} FAILED`}`);
 console.log("cleanup SQL: delete from auth.users where email like 'mindspace-test-%@example.com';");
 process.exitCode = failures === 0 ? 0 : 1;

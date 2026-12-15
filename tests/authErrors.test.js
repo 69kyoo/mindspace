@@ -28,7 +28,7 @@ test('forum codes map to Hungarian', () => {
   assert.equal(authErrorMessage({ code: 'invite_invalid' }), 'Ez a meghívókód érvénytelen vagy lejárt.');
   assert.equal(authErrorMessage({ code: 'banned' }), 'Ezt a fiókot kitiltották.');
   assert.equal(authErrorMessage({ code: 'already_member' }), 'Már tag vagy.');
-  assert.equal(authErrorMessage({ code: 'too_many_invites' }), 'Túl sok aktív meghívód van. Vond vissza a régieket.');
+  assert.equal(authErrorMessage({ code: 'too_many_invites' }), 'Túl sok aktív meghívókód van. Vond vissza a régieket.');
   assert.equal(authErrorMessage({ code: 'username_invalid' }), 'A név 3–20 karakter: betű, szám, _ vagy -.');
   assert.equal(authErrorMessage({ code: 'avatar_invalid' }), 'Ez a profilkép nem használható.');
   assert.equal(authErrorMessage({ code: 'not_member' }), 'Ehhez meghívó kell.');
@@ -41,8 +41,6 @@ test('database exceptions carry our code in the message (PostgREST P0001)', () =
 });
 
 test('room and message codes map to Hungarian', () => {
-  assert.equal(authErrorMessage({ code: 'room_taken' }), 'Ilyen nevű szoba már van.');
-  assert.equal(authErrorMessage({ code: 'room_invalid' }), 'A szoba neve 2–24 karakter: betű, szám, szóköz, _ vagy -.');
   assert.equal(authErrorMessage({ code: 'message_too_long' }), 'Az üzenet legfeljebb 4000 karakter lehet.');
 });
 

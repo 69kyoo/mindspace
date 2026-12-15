@@ -11,9 +11,9 @@ async function pickApi() {
   if (params.has('demo')) {
     const { createFakeApi } = await import('./forum/fakeApi.js');
     const demo = (window.mindspaceDemo = createFakeApi({ member: !params.has('guest') }));
-    // A little life in the demo: someone types, a message lands in another room.
-    setTimeout(() => demo.simulateTyping('r-altalanos', 'u-bence'), 2500);
-    setTimeout(() => demo.simulateIncoming('r-zene', 'u-anna', 'ezt hallgassátok meg 🎧'), 5000);
+    // A little life in the demo: someone types, then a message mentions you.
+    setTimeout(() => demo.simulateTyping('r-fo', 'u-bence'), 2500);
+    setTimeout(() => demo.simulateIncoming('r-fo', 'u-anna', '@kyoo ezt hallgasd meg 🎧'), 5000);
     return demo;
   }
   const { isConfigured } = await import('./supabaseClient.js');
