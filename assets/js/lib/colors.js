@@ -1,8 +1,10 @@
-// Rooms and people take their colour from the brain's palette (white is kept for text).
-import { PALETTE } from './brainShape.js';
-
-const COLOURS = PALETTE.slice(0, -1).map(([r, g, b]) =>
-  `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)})`);
+// Rooms and people get a level of light, not a hue: the forum is monochrome, and the only
+// colour left is the cool white of the figure behind it.
+const LEVELS = [0.5, 0.56, 0.62, 0.68, 0.74, 0.8, 0.86, 0.92];
+const COLOURS = LEVELS.map((l) => {
+  const v = Math.round(l * 255);
+  return `rgb(${v - 6} ${v - 2} ${Math.min(255, v + 6)})`;
+});
 
 export function colorFor(id) {
   let h = 2166136261;

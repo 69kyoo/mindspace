@@ -23,9 +23,10 @@ async function pickApi() {
 
 async function startBackground() {
   try {
-    const { startBrain } = await import('./brain.js');
+    const [{ startBrain }, { pointBudget }] = await Promise.all([import('./brain.js'), import('./lib/pointBudget.js')]);
+    const budget = pointBudget({ width: innerWidth, deviceMemory: navigator.deviceMemory, reducedMotion: false });
     if (!startBrain(document.getElementById('brain'), {
-      budget: innerWidth >= 900 ? 22000 : 12000, skeleton: true, layout: 'right',
+      budget: Math.round(budget * 1.5), skeleton: true, layout: 'right',
     })) document.body.classList.add('no-webgl');
   } catch {
     document.body.classList.add('no-webgl');
