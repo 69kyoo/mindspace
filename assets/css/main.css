@@ -143,3 +143,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
   * { transition: none !important; }
 }
 .no-webgl .legend { display: none; }
+
+/* login → chat: the browser crossfades the two pages, so the skeleton never blinks */
+@view-transition { navigation: auto; }

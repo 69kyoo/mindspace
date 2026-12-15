@@ -69,7 +69,7 @@ function Chat() {
           ? html`
             <${MessageList} key=${room.id} roomId=${room.id} />
             <${TypingLine} names=${typingByRoom.value[room.id]} />
-            <${Composer} key=${room.id} placeholder="Írj a fő chatbe… (@ a megemlítéshez)" onTyping=${typing} />`
+            <${Composer} key=${room.id} placeholder="Írj a fő chatbe…" onTyping=${typing} />`
           : html`<p class="timeline-empty">A fő chat még nincs beállítva.</p>`}
       </main>
       ${dialog.value === 'profile' && html`<${ProfileDialog} />`}

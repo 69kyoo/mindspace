@@ -80,7 +80,7 @@ export function initAuth({ brainReady }) {
     say('Sikerült. Belépés a térbe…', true);
     document.body.classList.add('leaving');
     const brain = await brainReady;
-    if (brain) await brain.flyThrough();
+    if (brain) await brain.morphToFigure(); // the brain becomes the skeleton that stands behind the chat
     location.assign(lobbyUrl());
   }
 

@@ -905,3 +905,5 @@ button.mention:hover { text-decoration: underline; text-underline-offset: 3px; }
   border-top: 1px solid var(--line);
 }
 @media (max-width: 640px) { .mgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .members-search { margin-left: 0; width: 100%; } }
+
+@media (max-width: 520px) { .chat-sub { display: none; } }
