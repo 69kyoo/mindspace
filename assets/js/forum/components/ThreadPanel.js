@@ -1,13 +1,20 @@
 // Right-hand panel: the parent message, its replies, and a composer for the thread.
 import { html } from 'htm/preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { threadParentId, threadMessages, currentRoomId, messagesByRoom } from '../state.js';
 import { closeThread } from '../actions.js';
 import { Message } from './Message.js';
 import { Composer } from './Composer.js';
 
 export function ThreadPanel() {
-  const parentId = threadParentId.value;
+  const openId = threadParentId.value;
+  const [shownId, setShownId] = useState(openId);
+  useEffect(() => {
+    if (openId) { setShownId(openId); return undefined; }
+    const t = setTimeout(() => setShownId(null), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320);
+    return () => clearTimeout(t);
+  }, [openId]);
+  const parentId = openId ?? shownId;
   const box = useRef(null);
   const replies = threadMessages.value;
   const parent = (messagesByRoom.value[currentRoomId.value] ?? []).find((m) => m.id === parentId);
@@ -24,7 +31,7 @@ export function ThreadPanel() {
 
   if (!parentId) return null;
   return html`
-    <aside class="thread" aria-label="Szál">
+    <aside class=${`thread${openId ? '' : ' closing'}`} aria-label="Szál">
       <header class="thread-head">
         <h2>Szál</h2>
         <button type="button" class="close" onClick=${closeThread} aria-label="Szál bezárása">×</button>

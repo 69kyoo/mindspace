@@ -57,10 +57,11 @@ function EditBox({ msg, onDone }) {
 
 export function Message({ msg, grouped, inThread = false }) {
   const [editing, setEditing] = useState(false);
+  const [fresh] = useState(() => Date.now() - Date.parse(msg.created_at) < 8000);
   const author = profiles.value.get(msg.user_id) ?? { id: msg.user_id, username: 'ismeretlen' };
   const forMe = !msg.deleted && msg.user_id !== me.value?.id && mentions(msg.body, me.value?.username);
   const replies = !inThread && msg.parent_id == null ? replyCountByMessage.value.get(msg.id) ?? 0 : 0;
-  const cls = `msg${grouped ? ' grouped' : ''}${forMe ? ' mentions-me' : ''}${editing ? ' editing' : ''}`;
+  const cls = `msg${grouped ? ' grouped' : ''}${forMe ? ' mentions-me' : ''}${editing ? ' editing' : ''}${fresh ? ' is-new' : ''}`;
   return html`
     <article class=${cls} data-id=${msg.id} tabindex="-1">
       <div class="msg-side">${grouped

@@ -26,13 +26,13 @@ function Chat() {
         <header class="chat-head">
           <button type="button" class="menu-btn" aria-label="Szobák" aria-expanded=${drawerOpen.value}
             onClick=${() => { drawerOpen.value = !drawerOpen.value; }}>☰</button>
-          <h1 class="chat-title">${room ? room.name : 'Nincs még szoba'}</h1>
+          <h1 class="chat-title" key=${room?.id ?? 'none'}>${room ? room.name : 'Nincs még szoba'}</h1>
           <span class="chat-head-meta"><i class="live-dot"></i>${online.value.length} bent</span>
         </header>
         ${notice.value && html`<p class="notice" role="status">${notice.value}</p>`}
         ${room
           ? html`
-            <${MessageList} roomId=${room.id} />
+            <${MessageList} key=${room.id} roomId=${room.id} />
             <${TypingLine} names=${typingByRoom.value[room.id]} />
             <${Composer} key=${room.id} placeholder=${`Üzenet ide: ${room.name}`} onTyping=${typing} />`
           : html`<p class="timeline-empty">Hozz létre egy szobát a bal oldalon.</p>`}

@@ -219,7 +219,7 @@
   position: absolute; right: 8px; top: -14px; display: none; gap: 2px; padding: 2px;
   background: rgba(5, 6, 9, 0.92); border: 1px solid var(--line); z-index: 1; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
 }
-.msg:hover .tools, .msg:focus-within .tools { display: flex; }
+
 .tools button, .picker button {
   background: none; border: 0; padding: 4px 8px; font-size: 12px; color: var(--dim); cursor: pointer;
 }
@@ -281,7 +281,7 @@
 @media (max-width: 767px) {
   .thread { position: fixed; inset: 0; z-index: 6; }
   .tools { top: -10px; }
-  @media (hover: none) { .msg:focus-within .tools { display: flex; } }
+
 }
 
 /* --- presence, typing, unread (task 6) -------------------------------------- */
@@ -364,4 +364,84 @@
   .modal-wrap { padding: 0; place-items: end stretch; }
   .modal, .modal.wide { width: 100%; max-height: 92dvh; }
   .table th:nth-child(3), .table td:nth-child(3) { display: none; }
+}
+
+/* --- motion: one easing, soft entrances, light that fades rather than snaps ----------------- */
+.chat-page {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); /* long, gentle settle */
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  --t-fast: 0.18s; --t: 0.32s; --t-slow: 0.6s;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(8px); filter: blur(4px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes slide-left { from { opacity: 0; transform: translateX(22px); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.6); } }
+@keyframes breathe { 50% { opacity: 0.4; } }
+
+/* the figure fades up out of the dark; the interface follows in one sequence */
+.chat-page #brain { animation: fade 1.6s var(--ease-io) backwards; }
+.boot { animation: fade 0.6s var(--ease) backwards, breathe 2.4s ease-in-out 0.6s infinite; }
+.gate-card { animation: rise 0.8s var(--ease) backwards; }
+@media (min-width: 768px) { .shell > .rail { animation: slide-in 0.8s var(--ease) 0.05s backwards; } }
+.chat-head { animation: fade 0.7s var(--ease) 0.15s backwards; }
+.composer { animation: rise 0.7s var(--ease) 0.3s backwards; }
+.chat-title { animation: rise 0.45s var(--ease) backwards; }
+
+/* switching room: the new timeline settles in */
+.timeline { animation: rise 0.5s var(--ease) backwards; }
+.msg.is-new { animation: rise 0.5s var(--ease) backwards; }
+.day, .timeline-note, .timeline-empty { animation: fade 0.6s var(--ease) backwards; }
+.notice { animation: rise 0.4s var(--ease) backwards; }
+.typing > * { animation: fade 0.3s var(--ease) backwards; }
+.badge { animation: pop 0.35s var(--ease) backwards; }
+.attach-preview { animation: rise 0.35s var(--ease) backwards; }
+.reactions .chip { animation: pop 0.3s var(--ease) backwards; }
+
+/* the thread opens by widening its column, the panel sliding in with it */
+.shell { grid-template-columns: var(--rail) minmax(0, 1fr) 0px; transition: grid-template-columns 0.5s var(--ease); }
+.shell.has-thread { grid-template-columns: var(--rail) minmax(0, 1fr) var(--thread); }
+.thread { overflow: hidden; animation: slide-left 0.5s var(--ease) backwards; transition: opacity 0.25s var(--ease-io), transform 0.3s var(--ease-io); }
+.thread.closing { opacity: 0; transform: translateX(22px); pointer-events: none; }
+@media (max-width: 1100px) and (min-width: 768px) {
+  .shell { grid-template-columns: var(--rail) minmax(0, 1fr) 0px; }
+}
+
+/* dialogs: the room dims, the panel lifts into place; closing reverses it */
+.modal-wrap { animation: fade 0.3s var(--ease) backwards; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.modal { animation: rise 0.45s var(--ease) backwards; }
+.modal-wrap.closing { animation: none; opacity: 0; transition: opacity 0.19s var(--ease-io); }
+.modal-wrap.closing .modal { transform: translateY(6px) scale(0.985); transition: transform 0.19s var(--ease-io); }
+
+/* message tools fade instead of popping */
+.tools {
+  display: flex; opacity: 0; visibility: hidden; transform: translateY(3px);
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease), visibility 0s linear var(--t-fast);
+}
+.msg:hover .tools, .msg:focus-within .tools {
+  opacity: 1; visibility: visible; transform: none; transition-delay: 0s;
+}
+
+/* everything you touch answers softly */
+.msg, .room, .room-new, .rail-link, .linklike, .ghost, .chip, .replies, .tools button, .picker button,
+.composer .attach, .close, .room-form button, .room-form input, .room-del, .menu-btn {
+  transition: color var(--t) var(--ease), background-color var(--t) var(--ease), border-color var(--t) var(--ease),
+    box-shadow var(--t) var(--ease), opacity var(--t) var(--ease), transform var(--t) var(--ease), text-shadow var(--t) var(--ease);
+}
+.chip:active, .send:active, .ghost:active, .tools button:active { transform: scale(0.96); }
+.msg-time-side { transition: opacity var(--t) var(--ease); }
+.rail { transition: transform 0.45s var(--ease); }
+.drawer-open .scrim { animation: fade 0.35s var(--ease) backwards; }
+.timeline, .thread-body, .modal-body, .rail { scrollbar-width: thin; scrollbar-color: rgba(220, 230, 255, 0.14) transparent; }
+
+@media (max-width: 767px) {
+  .shell, .shell.has-thread { grid-template-columns: minmax(0, 1fr); transition: none; }
+  .thread { animation-name: rise; }
+  .thread.closing { transform: translateY(14px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-page *, .chat-page *::before, .chat-page::after, .chat-page #brain {
+    animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
 }
