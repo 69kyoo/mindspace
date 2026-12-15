@@ -1,6 +1,8 @@
 import { html } from 'htm/preact';
-import { online, profiles } from '../state.js';
-import { colorFor } from '../../lib/colors.js';
+import { online } from '../state.js';
+import { openCard } from '../actions.js';
+import { cardOf, FramedAvatar, NameTag } from './ProfileCard.js';
+import { tintLight } from '../../lib/profileCard.js';
 
 export function OnlineList() {
   const list = [...online.value].sort((a, b) => a.username.localeCompare(b.username, 'hu'));
@@ -8,8 +10,14 @@ export function OnlineList() {
     <section class="online" aria-label="Kik vannak bent">
       <h2 class="group-title">BENT VAN <span>${list.length}</span></h2>
       <ul>
-        ${list.map((u) => html`
-          <li key=${u.id}><i class="dot" style=${`--c:${colorFor(u.id)}`}></i>${profiles.value.get(u.id)?.username ?? u.username}</li>`)}
+        ${list.map((u) => {
+          const { profile, card } = cardOf(u.id);
+          return html`
+            <li key=${u.id}><button type="button" class="online-btn" onClick=${() => openCard(u.id)} style=${`--tint:${tintLight(card.tint)}`}>
+              <${FramedAvatar} profile=${profile.username === 'ismeretlen' ? { ...profile, username: u.username } : profile} frame=${card.frame} size=${22} still=${true} />
+              <${NameTag} name=${profile.username === 'ismeretlen' ? u.username : profile.username} style=${card.name} />
+            </button></li>`;
+        })}
       </ul>
     </section>`;
 }

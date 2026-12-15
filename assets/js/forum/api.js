@@ -31,11 +31,11 @@ export const api = {
     const id = await uid();
     if (!id) return null;
     const [{ data: p, error: e1 }, { data: m, error: e2 }] = await Promise.all([
-      supabase.from('profiles').select('id, username, avatar_url').eq('id', id).maybeSingle(),
+      supabase.from('profiles').select('id, username, avatar_url, bio, card').eq('id', id).maybeSingle(),
       supabase.from('members').select('role').eq('user_id', id).maybeSingle(),
     ]);
     fail(e1); fail(e2);
-    return { id, username: p?.username ?? '', avatar_url: p?.avatar_url ?? null, role: m?.role ?? null };
+    return { id, username: p?.username ?? '', avatar_url: p?.avatar_url ?? null, bio: p?.bio ?? '', card: p?.card ?? {}, role: m?.role ?? null };
   },
 
   async redeemInvite(code) {
@@ -61,23 +61,23 @@ export const api = {
     if (!data?.length) throw { code: 'not_allowed' };
   },
 
-  async listMessages(roomId, { before, parentId, limit = 50 } = {}) {
+  async listMessages(roomId, { before, limit = 50 } = {}) {
     let q = supabase.from('messages').select('*').eq('room_id', roomId);
-    if (parentId) {
-      const { data, error } = await q.eq('parent_id', parentId).order('id');
-      fail(error);
-      return data;
-    }
-    q = q.is('parent_id', null);
     if (before) q = q.lt('id', before);
     const { data, error } = await q.order('id', { ascending: false }).limit(limit);
     fail(error);
     return data.reverse();
   },
 
-  async sendMessage({ roomId, body, parentId = null, imagePath = null }) {
+  async getMessage(id) {
+    const { data, error } = await supabase.from('messages').select('*').eq('id', id).maybeSingle();
+    fail(error);
+    return data;
+  },
+
+  async sendMessage({ roomId, body, replyTo = null, imagePath = null }) {
     const { data, error } = await supabase.from('messages')
-      .insert({ room_id: roomId, body: body ?? '', parent_id: parentId, image_path: imagePath })
+      .insert({ room_id: roomId, body: body ?? '', reply_to: replyTo, image_path: imagePath })
       .select().single();
     fail(error, { check: 'message_empty' });
     return data;
@@ -116,15 +116,6 @@ export const api = {
     const { data, error } = await supabase.from('reactions').select('message_id, user_id, emoji').in('message_id', messageIds);
     fail(error);
     return data;
-  },
-
-  async replyCounts(parentIds) {
-    const counts = new Map();
-    if (!parentIds.length) return counts;
-    const { data, error } = await supabase.from('messages').select('parent_id').in('parent_id', parentIds);
-    fail(error);
-    for (const r of data) counts.set(r.parent_id, (counts.get(r.parent_id) ?? 0) + 1);
-    return counts;
   },
 
   async uploadImage(roomId, file) {
@@ -176,6 +167,18 @@ export const api = {
     fail(error);
   },
 
+  // Server validates (update_card): known effect/frame/name/tint/badge ids, bio ≤ 160, tagline ≤ 40.
+  async updateCard({ bio, card }) {
+    const { error } = await supabase.rpc('update_card', { new_bio: bio ?? '', new_card: card ?? {} });
+    fail(error);
+  },
+
+  async memberStats() {
+    const { data, error } = await supabase.rpc('member_stats');
+    fail(error);
+    return new Map(data.map((s) => [s.user_id, s]));
+  },
+
   async uploadAvatar(file) {
     if (validateUpload(file)) throw { code: 'image_invalid' };
     const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[file.type];
@@ -223,14 +226,14 @@ export const api = {
   },
 
   async profiles() {
-    const { data, error } = await supabase.from('profiles').select('id, username, avatar_url');
+    const { data, error } = await supabase.from('profiles').select('id, username, avatar_url, bio, card');
     fail(error);
     return new Map(data.map((p) => [p.id, p]));
   },
 
   // One private channel for database changes. onStatus('SUBSCRIBED') also fires after a
   // reconnect, so the app can refetch what it may have missed.
-  subscribe({ onMessage, onMessageDelete, onReaction, onRoom, onStatus }) {
+  subscribe({ onMessage, onMessageDelete, onReaction, onRoom, onProfile, onStatus }) {
     const ch = supabase.channel('forum-db', { config: { private: true } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => {
         if (p.eventType === 'DELETE') onMessageDelete?.(p.old.id);
@@ -241,6 +244,10 @@ export const api = {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, (p) => {
         onRoom?.({ type: p.eventType, room: p.eventType === 'DELETE' ? p.old : p.new });
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, (p) => {
+        const { id, username, avatar_url, bio, card } = p.new;
+        onProfile?.({ id, username, avatar_url, bio, card });
       });
     supabase.realtime.setAuth().then(() => ch.subscribe((status) => onStatus?.(status)));
     return () => supabase.removeChannel(ch);

@@ -269,7 +269,7 @@ create table if not exists public.messages (
   id bigint generated always as identity primary key,
   room_id uuid not null references public.rooms (id) on delete cascade,
   user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
-  parent_id bigint references public.messages (id) on delete cascade,
+  reply_to bigint references public.messages (id) on delete set null,
   body text not null default '' check (char_length(body) <= 4000),
   image_path text,
   created_at timestamptz not null default now(),
@@ -278,7 +278,20 @@ create table if not exists public.messages (
   constraint message_not_empty check (deleted or char_length(btrim(body)) > 0 or image_path is not null)
 );
 create index if not exists messages_room_id_idx on public.messages (room_id, id desc);
-create index if not exists messages_parent_idx on public.messages (parent_id) where parent_id is not null;
+
+-- Threads became plain replies: a reply points at any message of its room. Old thread replies
+-- keep pointing at what they answered; the thread column goes.
+alter table public.messages add column if not exists reply_to bigint references public.messages (id) on delete set null;
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'messages' and column_name = 'parent_id') then
+    update public.messages set reply_to = parent_id where parent_id is not null and reply_to is null;
+    alter table public.messages drop column parent_id;
+  end if;
+end $$;
+create index if not exists messages_reply_idx on public.messages (reply_to) where reply_to is not null;
+create index if not exists messages_user_idx on public.messages (user_id);
 
 create table if not exists public.reactions (
   message_id bigint not null references public.messages (id) on delete cascade,
@@ -303,7 +316,7 @@ revoke all on table public.rooms, public.messages, public.reactions, public.room
 grant select, delete on table public.rooms to authenticated;
 grant insert (name) on table public.rooms to authenticated;
 grant select on table public.messages to authenticated;
-grant insert (room_id, body, parent_id, image_path) on table public.messages to authenticated;
+grant insert (room_id, body, reply_to, image_path) on table public.messages to authenticated;
 grant update (body) on table public.messages to authenticated;
 grant select, delete on table public.reactions to authenticated;
 grant insert (message_id, emoji) on table public.reactions to authenticated;
@@ -341,7 +354,7 @@ drop policy if exists "Members remove own reactions" on public.reactions;
 create policy "Members remove own reactions" on public.reactions for delete to authenticated
   using (user_id = (select auth.uid()));
 
--- Threads are one level deep and stay in their room; edits are stamped.
+-- A reply stays in the room of the message it answers; edits are stamped.
 create or replace function public.messages_guard()
 returns trigger language plpgsql set search_path = '' as $$
 declare
@@ -350,10 +363,10 @@ begin
   if tg_op = 'INSERT' then
     new.created_at := now();
     new.edited_at := null;
-    if new.parent_id is not null then
-      select * into p from public.messages where id = new.parent_id;
-      if p.id is null or p.room_id <> new.room_id or p.parent_id is not null then
-        raise exception 'invalid_parent';
+    if new.reply_to is not null then
+      select * into p from public.messages where id = new.reply_to;
+      if p.id is null or p.room_id <> new.room_id then
+        raise exception 'invalid_reply';
       end if;
     end if;
   elsif new.body is distinct from old.body and not new.deleted then
@@ -366,7 +379,7 @@ drop trigger if exists messages_guard on public.messages;
 create trigger messages_guard before insert or update on public.messages
   for each row execute function public.messages_guard();
 
--- Owner or admin. No replies: the row goes (reactions cascade). Replies: a placeholder stays.
+-- Owner or admin. Nobody replied: the row goes (reactions cascade). Replied to: a placeholder stays.
 -- Returns the image path so the client removes the file through the Storage API.
 create or replace function public.delete_message(id bigint)
 returns text language plpgsql security definer set search_path = '' as $$
@@ -377,7 +390,7 @@ begin
   if m.id is null or not public.is_member() or (m.user_id <> auth.uid() and not public.is_admin()) then
     raise exception 'not_allowed';
   end if;
-  if exists (select 1 from public.messages r where r.parent_id = m.id) then
+  if exists (select 1 from public.messages r where r.reply_to = m.id) then
     update public.messages set deleted = true, body = '', image_path = null where messages.id = m.id;
     delete from public.reactions where message_id = m.id;
   else
@@ -385,6 +398,73 @@ begin
   end if;
   return m.image_path;
 end;
+$$;
+
+-- ===========================================================================
+-- Profile cards: a short bio and the card's look. Badges are not stored: every viewer
+-- computes them from member_stats(), and anything locked falls back to the default.
+-- The id lists below must match assets/js/lib/profileCard.js (a test checks it).
+-- ===========================================================================
+alter table public.profiles add column if not exists bio text not null default '';
+alter table public.profiles add column if not exists card jsonb not null default '{}'::jsonb;
+alter table public.profiles drop constraint if exists profile_bio_length;
+alter table public.profiles add constraint profile_bio_length check (char_length(bio) <= 160);
+alter table public.profiles drop constraint if exists profile_card_shape;
+alter table public.profiles add constraint profile_card_shape
+  check (jsonb_typeof(card) = 'object' and octet_length(card::text) <= 2000);
+
+create or replace function public.update_card(new_bio text, new_card jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  effects text[] := array['none', 'scan', 'aurora', 'stars', 'pulse', 'glitch', 'halo'];
+  frames text[] := array['none', 'ring', 'orbit', 'radar', 'beat', 'eclipse', 'crown'];
+  names text[] := array['plain', 'glow', 'shimmer', 'neon', 'chrome'];
+  tints text[] := array['white', 'ice', 'amber', 'violet', 'ember', 'jade'];
+  badges text[] := array['founder', 'pioneer', 'first-word', 'talker', 'voice', 'legend', 'gatekeeper',
+                         'recruiter', 'architect', 'liked', 'icon', 'veteran', 'ancient'];
+  trimmed text := btrim(coalesce(new_bio, ''));
+  k text;
+  v jsonb;
+  allowed text[];
+begin
+  if not public.is_member() then raise exception 'not_member'; end if;
+  if char_length(trimmed) > 160 then raise exception 'bio_too_long'; end if;
+  if new_card is null or jsonb_typeof(new_card) <> 'object' then raise exception 'card_invalid'; end if;
+  for k, v in select * from jsonb_each(new_card) loop
+    allowed := case k when 'effect' then effects when 'frame' then frames when 'name' then names
+                      when 'tint' then tints else null end;
+    if allowed is not null then
+      if jsonb_typeof(v) <> 'string' or not ((v #>> '{}') = any (allowed)) then raise exception 'card_invalid'; end if;
+    elsif k = 'featured' then
+      if jsonb_typeof(v) <> 'array' or jsonb_array_length(v) > 3
+         or exists (select 1 from jsonb_array_elements(v) e
+                    where jsonb_typeof(e) <> 'string' or not ((e #>> '{}') = any (badges))) then
+        raise exception 'card_invalid';
+      end if;
+    elsif k = 'tagline' then
+      if jsonb_typeof(v) <> 'string' or char_length(v #>> '{}') > 40 then raise exception 'card_invalid'; end if;
+    else
+      raise exception 'card_invalid';
+    end if;
+  end loop;
+  update public.profiles set bio = trimmed, card = new_card where id = auth.uid();
+end;
+$$;
+
+-- What badges are computed from. Members only.
+create or replace function public.member_stats()
+returns table (user_id uuid, role text, joined_at timestamptz, join_rank int, messages int,
+               reactions_received int, invites_used int, rooms_created int)
+language sql stable security definer set search_path = '' as $$
+  select m.user_id, m.role, m.joined_at,
+    (row_number() over (order by m.joined_at, m.user_id))::int,
+    (select count(*) from public.messages x where x.user_id = m.user_id and not x.deleted)::int,
+    (select count(*) from public.reactions r join public.messages x on x.id = r.message_id
+      where x.user_id = m.user_id and r.user_id <> m.user_id)::int,
+    (select count(*) from public.invites i where i.created_by = m.user_id and i.used_by is not null)::int,
+    (select count(*) from public.rooms ro where ro.created_by = m.user_id)::int
+  from public.members m
+  where public.is_member();
 $$;
 
 create or replace function public.mark_read(room uuid, last_id bigint)
@@ -403,7 +483,7 @@ language sql stable security definer set search_path = '' as $$
   from public.rooms r
   left join public.room_reads rr on rr.room_id = r.id and rr.user_id = auth.uid()
   join public.messages m on m.room_id = r.id
-    and m.parent_id is null and not m.deleted
+    and not m.deleted
     and m.user_id <> auth.uid()
     and m.id > coalesce(rr.last_read_id, 0)
   where public.is_member()
@@ -416,7 +496,7 @@ begin
   foreach f in array array[
     'normalize_invite(text)', 'check_invite(text)', 'redeem_invite(text)', 'create_invite()',
     'revoke_invite(text)', 'my_invites()', 'kick_member(uuid)', 'unban_member(uuid)', 'admin_overview()',
-    'update_profile(text, text)', 'delete_message(bigint)', 'mark_read(uuid, bigint)', 'unread_counts()'
+    'update_profile(text, text)', 'update_card(text, jsonb)', 'member_stats()', 'delete_message(bigint)', 'mark_read(uuid, bigint)', 'unread_counts()'
   ] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
@@ -457,7 +537,7 @@ create policy "Owners delete their avatar" on storage.objects for delete to auth
 do $$
 declare t text;
 begin
-  foreach t in array array['messages', 'reactions', 'rooms'] loop
+  foreach t in array array['messages', 'reactions', 'rooms', 'profiles'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);

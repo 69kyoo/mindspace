@@ -203,21 +203,26 @@ r = await rpc('delete_message', { id: m1msg.id }, A.token);
 r = await rows(`messages?select=id&id=eq.${m1msg.id}`, A.token);
 ok('admin deletes; without replies the row is gone', r.body.length === 0, JSON.stringify(r.body));
 
-// threads + placeholder delete
-r = await insert('messages', { room_id: room.id, body: 'szülő', image_path: `${room.id}/${M1.id}/${randomUUID()}.png` }, M1.token);
+// replies + placeholder delete
+r = await insert('messages', { room_id: room.id, body: 'eredeti', image_path: `${room.id}/${M1.id}/${randomUUID()}.png` }, M1.token);
 const parent = r.body?.[0];
 ok('post with own image path', !!parent?.id, JSON.stringify(r.body));
 r = await insert('messages', { room_id: room.id, body: 'kép', image_path: `${room.id}/${A.id}/x.png` }, M1.token);
 ok("cannot reference someone else's image path", r.status >= 400, JSON.stringify(r.body));
-r = await insert('messages', { room_id: room.id, body: 'válasz', parent_id: parent.id }, A.token);
+r = await insert('messages', { room_id: room.id, body: 'válasz', reply_to: parent.id }, A.token);
 const reply = r.body?.[0];
-ok('reply in thread', reply?.parent_id === parent.id, JSON.stringify(r.body));
-r = await insert('messages', { room_id: room.id, body: 'mély', parent_id: reply.id }, A.token);
-ok('no replies to replies', r.status >= 400, JSON.stringify(r.body));
+ok('reply points at the message it answers', reply?.reply_to === parent.id, JSON.stringify(r.body));
+r = await insert('messages', { room_id: room.id, body: 'válasz a válaszra', reply_to: reply.id }, M1.token);
+ok('a reply can be answered too', r.body?.[0]?.reply_to === reply.id, JSON.stringify(r.body));
+r = await insert('rooms', { name: `máshol ${tag}`.slice(0, 24) }, A.token);
+const otherRoom = r.body?.[0];
+r = await insert('messages', { room_id: otherRoom.id, body: 'átnyúlás', reply_to: parent.id }, A.token);
+ok('no replies across rooms', errMsg(r) === 'invalid_reply', JSON.stringify(r.body));
+await del(`rooms?id=eq.${otherRoom.id}`, A.token);
 r = await rpc('delete_message', { id: parent.id }, M1.token);
 ok('delete_message returns the image path to remove', typeof r.body === 'string' && r.body.endsWith('.png'), JSON.stringify(r.body));
 r = await rows(`messages?select=id,body,image_path,deleted&id=in.(${parent.id},${reply.id})&order=id`, M1.token);
-ok('with replies: placeholder stays, body and image removed, reply stays',
+ok('replied to: placeholder stays, body and image removed, reply stays',
   r.body.length === 2 && r.body[0].deleted === true && r.body[0].body === '' && r.body[0].image_path === null,
   JSON.stringify(r.body));
 r = await patch(`messages?id=eq.${parent.id}`, { body: 'vissza' }, M1.token);
@@ -259,15 +264,40 @@ const evil = await signup('ev', { avatar_url: 'https://evil.example/t.gif' });
 r = await rows(`profiles?select=avatar_url&id=eq.${evil.id}`, evil.token);
 ok('signup ignores foreign avatar_url metadata', r.body?.[0] && r.body[0].avatar_url === null, JSON.stringify(r.body));
 
+// --- profile cards and stats ----------------------------------------------
+const goodCard = { effect: 'aurora', frame: 'orbit', name: 'glow', tint: 'ice', featured: ['first-word'], tagline: 'helló' };
+r = await rpc('update_card', { new_bio: '  rólam  ', new_card: goodCard }, M1.token);
+ok('member saves a card', r.status < 300, errMsg(r));
+r = await rows(`profiles?select=bio,card&id=eq.${M1.id}`, A.token);
+ok('others see the card and the trimmed bio', r.body?.[0]?.bio === 'rólam' && r.body[0].card?.tint === 'ice', JSON.stringify(r.body));
+for (const [what, card] of [
+  ['unknown effect', { effect: 'tűz' }], ['unknown key', { color: 'red' }], ['four featured', { featured: ['a', 'b', 'c', 'd'] }],
+  ['unknown badge', { featured: ['god'] }], ['long tagline', { tagline: 'x'.repeat(41) }], ['not an object', ['scan']],
+]) {
+  r = await rpc('update_card', { new_bio: '', new_card: card }, M1.token);
+  ok(`card refused: ${what}`, errMsg(r) === 'card_invalid', errMsg(r));
+}
+r = await rpc('update_card', { new_bio: 'x'.repeat(161), new_card: {} }, M1.token);
+ok('bio over 160 refused', errMsg(r) === 'bio_too_long', errMsg(r));
+r = await patch(`profiles?id=eq.${M1.id}`, { bio: 'direkt' }, M1.token);
+ok('no direct profile update', denied(r), JSON.stringify(r.body));
+r = await rpc('update_card', { new_bio: '', new_card: goodCard }, O.token);
+ok('outsider cannot save a card', errMsg(r) === 'not_member', errMsg(r));
+r = await rpc('member_stats', {}, M1.token);
+const mine = r.body?.find?.((x) => x.user_id === M1.id);
+ok('member_stats lists members with counts', mine && mine.messages >= 1 && mine.role === 'member' && mine.join_rank >= 1, JSON.stringify(r.body).slice(0, 200));
+r = await rpc('member_stats', {}, O.token);
+ok('member_stats is empty for outsiders', Array.isArray(r.body) && r.body.length === 0, JSON.stringify(r.body).slice(0, 80));
+
 // --- unread ---------------------------------------------------------------
 r = await rows(`messages?select=id&room_id=eq.${room.id}&order=id.desc&limit=1`, M1.token);
 await rpc('mark_read', { room: room.id, last_id: r.body[0].id }, M1.token);
 await insert('messages', { room_id: room.id, body: 'új' }, A.token);
 await insert('messages', { room_id: room.id, body: 'saját' }, M1.token);
-await insert('messages', { room_id: room.id, body: 'szálban', parent_id: aMsg.id }, A.token);
+await insert('messages', { room_id: room.id, body: 'válasz', reply_to: aMsg.id }, A.token);
 r = await rpc('unread_counts', {}, M1.token);
 const unread = r.body?.find?.((x) => x.room_id === room.id)?.unread;
-ok("unread counts only others' new top-level messages", unread === 1, JSON.stringify(r.body));
+ok("unread counts others' new messages, replies included", unread === 2, JSON.stringify(r.body));
 
 // --- storage --------------------------------------------------------------
 const imgPath = `${room.id}/${M1.id}/${randomUUID()}.png`;

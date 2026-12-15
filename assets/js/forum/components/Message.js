@@ -1,14 +1,15 @@
 import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { profiles, usernames, me, replyCountByMessage } from '../state.js';
-import { getApi, edit, openThread } from '../actions.js';
-import { parseMessage, mentions } from '../../lib/messageText.js';
+import { usernames, me } from '../state.js';
+import { getApi, edit, openCard, quoteOf, jumpTo } from '../actions.js';
+import { parseMessage, mentions, replySnippet } from '../../lib/messageText.js';
+import { tintLight } from '../../lib/profileCard.js';
+import { cardOf, FramedAvatar, NameTag } from './ProfileCard.js';
+import { Medal } from './Medal.js';
 import { authErrorMessage } from '../../lib/authErrors.js';
 import { ReactionBar } from './ReactionBar.js';
 import { MessageTools } from './MessageTools.js';
 import { formatTime } from '../../lib/time.js';
-import { colorFor } from '../../lib/colors.js';
-import { Avatar } from './Avatar.js';
 
 export function Body({ text }) {
   return parseMessage(text, usernames.value).map((t) => {
@@ -55,22 +56,39 @@ function EditBox({ msg, onDone }) {
     </div>`;
 }
 
-export function Message({ msg, grouped, inThread = false }) {
+// The line above a reply: who and what it answers. Click jumps to the original.
+function Quote({ id, roomId }) {
+  const q = quoteOf(id, roomId);
+  if (q === undefined) return html`<div class="quote loading" aria-hidden="true"><span>…</span></div>`;
+  const who = q ? cardOf(q.user_id).profile.username : null;
+  return html`
+    <button type="button" class="quote" onClick=${() => q && jumpTo(id)} disabled=${!q}
+      aria-label=${q ? `Válasz neki: ${who}. Ugrás az eredetire` : 'Válasz egy már nem elérhető üzenetre'}>
+      ${who && html`<b>${who}</b>`}<span>${replySnippet(q)}</span>
+    </button>`;
+}
+
+export function Message({ msg, grouped }) {
   const [editing, setEditing] = useState(false);
   const [fresh] = useState(() => Date.now() - Date.parse(msg.created_at) < 8000);
-  const author = profiles.value.get(msg.user_id) ?? { id: msg.user_id, username: 'ismeretlen' };
+  const { profile: author, card } = cardOf(msg.user_id);
   const forMe = !msg.deleted && msg.user_id !== me.value?.id && mentions(msg.body, me.value?.username);
-  const replies = !inThread && msg.parent_id == null ? replyCountByMessage.value.get(msg.id) ?? 0 : 0;
-  const cls = `msg${grouped ? ' grouped' : ''}${forMe ? ' mentions-me' : ''}${editing ? ' editing' : ''}${fresh ? ' is-new' : ''}`;
+  const showHead = !grouped || msg.reply_to != null;
+  const cls = `msg${grouped && !showHead ? ' grouped' : ''}${forMe ? ' mentions-me' : ''}${editing ? ' editing' : ''}${fresh ? ' is-new' : ''}`;
   return html`
-    <article class=${cls} data-id=${msg.id} tabindex="-1">
-      <div class="msg-side">${grouped
-        ? html`<time class="msg-time-side" datetime=${msg.created_at}>${formatTime(msg.created_at).slice(-5)}</time>`
-        : html`<${Avatar} profile=${author} />`}</div>
+    <article class=${cls} data-id=${msg.id} tabindex="-1" style=${`--tint:${tintLight(card.tint)}`}>
+      <div class="msg-side">${showHead
+        ? html`<button type="button" class="who-btn" onClick=${() => openCard(author.id)} aria-label=${`${author.username} profilkártyája`}>
+            <${FramedAvatar} profile=${author} frame=${card.frame} size=${32} still=${true} /></button>`
+        : html`<time class="msg-time-side" datetime=${msg.created_at}>${formatTime(msg.created_at).slice(-5)}</time>`}</div>
       <div class="msg-main">
-        ${!grouped && html`
+        ${msg.reply_to != null && html`<${Quote} id=${msg.reply_to} roomId=${msg.room_id} />`}
+        ${showHead && html`
           <header class="msg-head">
-            <span class="msg-author" style=${`color:${colorFor(author.id)}`}>${author.username}</span>
+            <button type="button" class="msg-author" onClick=${() => openCard(author.id)}>
+              <${NameTag} name=${author.username} style=${card.name} />
+            </button>
+            ${card.featured[0] && html`<${Medal} id=${card.featured[0]} size=${16} />`}
             <time class="msg-time" datetime=${msg.created_at}>${formatTime(msg.created_at)}</time>
           </header>`}
         ${msg.deleted
@@ -82,10 +100,7 @@ export function Message({ msg, grouped, inThread = false }) {
                 && html` <span class="edited" title=${formatTime(msg.edited_at)}>(szerkesztve)</span>`}</p>`}
               ${msg.image_path && html`<${MessageImage} path=${msg.image_path} />`}`}
         <${ReactionBar} messageId=${msg.id} />
-        ${replies > 0 && html`
-          <button type="button" class="replies" onClick=${() => openThread(msg.id)}>↳ ${replies} válasz</button>`}
       </div>
-      ${!editing && html`<${MessageTools} msg=${msg} canReply=${!inThread && msg.parent_id == null}
-        onEdit=${() => setEditing(true)} />`}
+      ${!editing && html`<${MessageTools} msg=${msg} onEdit=${() => setEditing(true)} />`}
     </article>`;
 }

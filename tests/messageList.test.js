@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeMessage, removeMessage, replyCounts } from '../assets/js/lib/messageList.js';
+import { mergeMessage, removeMessage } from '../assets/js/lib/messageList.js';
 
-const m = (id, extra = {}) => ({ id, body: 'm' + id, parent_id: null, ...extra });
+const m = (id, extra = {}) => ({ id, body: 'm' + id, reply_to: null, ...extra });
 
 test('inserts out-of-order ids sorted', () => {
   let l = [];
@@ -28,13 +28,6 @@ test('merging an older page in front keeps order', () => {
 test('removeMessage drops by id', () => {
   assert.deepEqual(removeMessage([m(1), m(2)], 1).map((x) => x.id), [2]);
 });
-test('replyCounts counts per parent including deleted', () => {
-  const c = replyCounts([m(1), m(2, { parent_id: 1 }), m(3, { parent_id: 1, deleted: true }), m(4, { parent_id: 2 })]);
-  assert.equal(c.get(1), 2);
-  assert.equal(c.get(2), 1);
-  assert.equal(c.get(4), undefined);
-});
-
 test('resyncLatest merges when the fresh page overlaps the list', async () => {
   const { resyncLatest } = await import('../assets/js/lib/messageList.js');
   const cur = [{ id: 1 }, { id: 2 }, { id: 3 }];

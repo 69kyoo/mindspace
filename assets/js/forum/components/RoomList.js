@@ -2,7 +2,7 @@
 import { html } from 'htm/preact';
 import { useState } from 'preact/hooks';
 import { rooms, currentRoomId, unread, isAdmin, me, profiles, dialog } from '../state.js';
-import { openRoom, createRoom, deleteRoom, signOut } from '../actions.js';
+import { openRoom, createRoom, deleteRoom, signOut, openCard } from '../actions.js';
 import { validateRoomName } from '../../lib/roomName.js';
 import { authErrorMessage } from '../../lib/authErrors.js';
 import { colorFor } from '../../lib/colors.js';
@@ -78,7 +78,7 @@ export function RoomList({ children }) {
           ${isAdmin.value && html`<button type="button" class="rail-link" onClick=${() => { dialog.value = 'admin'; }}>Tagok</button>`}
         </div>
         <div class="me-card">
-          <button type="button" class="me-name-btn" title="Profil" onClick=${() => { dialog.value = 'profile'; }}>
+          <button type="button" class="me-name-btn" title="Profilkártyám" onClick=${() => openCard(mine.id)}>
             <${Avatar} profile=${mine} size=${28} />
             <span class="me-name">${mine.username}</span>
           </button>

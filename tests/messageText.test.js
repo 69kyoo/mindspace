@@ -34,3 +34,13 @@ test('mentions() is case-insensitive and whole-word', () => {
   assert.equal(mentions('na @kyoo2 gyere', 'kyoo'), false);
   assert.equal(mentions('kyoo gyere', 'kyoo'), false);
 });
+
+test('replySnippet: one line, shortened, with stand-ins for pictures and deleted messages', async () => {
+  const { replySnippet } = await import('../assets/js/lib/messageText.js');
+  assert.equal(replySnippet({ body: 'szia\n  hogy   vagy?' }), 'szia hogy vagy?');
+  assert.equal(replySnippet({ body: 'x'.repeat(200) }, 10), `${'x'.repeat(9)}…`);
+  assert.equal(replySnippet({ body: '', image_path: 'a/b.png' }), 'Kép');
+  assert.equal(replySnippet({ body: 'nézd', image_path: 'a/b.png' }), 'nézd');
+  assert.equal(replySnippet({ deleted: true, body: '' }), 'Törölt üzenet');
+  assert.equal(replySnippet(null), 'Az üzenet már nem érhető el');
+});

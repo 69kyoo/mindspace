@@ -69,6 +69,7 @@ async function enterChat() {
     onMessageDelete: dropMessage,
     onReaction: applyReaction,
     onRoom: applyRoom,
+    onProfile: applyProfile,
     onStatus,
   });
   presence?.leave();
@@ -78,6 +79,7 @@ async function enterChat() {
     onTyping: showTyping,
   });
   refreshUnread();
+  refreshStats();
   S.phase.value = 'chat';
   const fromHash = new URLSearchParams(location.hash.slice(1)).get('r');
   const first = rooms.find((r) => r.id === fromHash) ?? rooms[0];
@@ -119,7 +121,7 @@ const OFFLINE = 'Megszakadt a kapcsolat. Újracsatlakozás…';
 export function openRoom(id) {
   S.currentRoomId.value = id;
   S.drawerOpen.value = false;
-  S.threadParentId.value = null;
+  if (S.replyTo.value?.room_id !== id) S.replyTo.value = null;
   history.replaceState(null, '', `#r=${id}`);
   if (!S.messagesByRoom.value[id]) loadLatest(id);
 }
@@ -158,7 +160,7 @@ function showTyping({ roomId, userId }) {
 }
 
 function countUnread(msg) {
-  if (msg.parent_id != null || msg.deleted || msg.user_id === S.me.value?.id) return;
+  if (msg.deleted || msg.user_id === S.me.value?.id) return;
   if (counted.has(msg.id) || msg.id <= (lastMarked.get(msg.room_id) ?? 0)) return;
   const known = S.messagesByRoom.value[msg.room_id]?.some((m) => m.id === msg.id);
   if (known) return;
@@ -194,7 +196,7 @@ export async function loadOlder(roomId) {
   S.olderLeft.value = { ...S.olderLeft.value, [roomId]: list.length === 50 };
 }
 
-// Reactions and reply counts for a page of messages (fire and forget).
+// Reactions for a page of messages (fire and forget).
 function hydrate(list) {
   const ids = list.map((m) => m.id);
   if (!ids.length) return;
@@ -203,20 +205,16 @@ function hydrate(list) {
     for (const id of ids) next.set(id, rows.filter((r) => r.message_id === id));
     S.reactionsByMessage.value = next;
   }).catch(() => {});
-  const parents = list.filter((m) => m.parent_id == null).map((m) => m.id);
-  api.replyCounts(parents).then((counts) => {
-    const next = new Map(S.replyCountByMessage.value);
-    for (const id of parents) next.set(id, counts.get(id) ?? 0);
-    S.replyCountByMessage.value = next;
-  }).catch(() => {});
 }
 
 // Uploads the image first (if any), then posts. A failed post removes the orphan upload.
-export async function send(body, { parentId = null, file = null } = {}) {
+export async function send(body, { file = null } = {}) {
   const roomId = S.currentRoomId.value;
+  const replyId = S.replyTo.value?.room_id === roomId ? S.replyTo.value.id : null;
   const imagePath = file ? await api.uploadImage(roomId, file) : null;
   try {
-    const msg = await api.sendMessage({ roomId, body, parentId, imagePath });
+    const msg = await api.sendMessage({ roomId, body, replyTo: replyId, imagePath });
+    if (S.replyTo.value?.id === replyId) S.replyTo.value = null;
     applyMessage(msg);
     return msg;
   } catch (err) {
@@ -231,10 +229,41 @@ export async function edit(id, body) {
 
 export async function remove(msg) {
   await api.deleteMessage(msg.id);
-  // The realtime echo will confirm; apply now so it feels instant.
-  if (S.replyCountByMessage.value.get(msg.id)) applyMessage({ ...msg, deleted: true, body: '', image_path: null });
+  // The realtime echo will confirm; apply now so it feels instant. Answered messages leave a placeholder.
+  const answered = (S.messagesByRoom.value[msg.room_id] ?? []).some((m) => m.reply_to === msg.id);
+  if (answered) applyMessage({ ...msg, deleted: true, body: '', image_path: null });
   else dropMessage(msg.id);
-  if (S.threadParentId.value === msg.id && !S.replyCountByMessage.value.get(msg.id)) closeThread();
+  if (S.replyTo.value?.id === msg.id) S.replyTo.value = null;
+}
+
+export function startReply(msg) {
+  S.replyTo.value = msg;
+  requestAnimationFrame(() => document.querySelector('.chat > .composer textarea')?.focus());
+}
+export function cancelReply() { S.replyTo.value = null; }
+
+// The message a reply quotes: from the loaded page, else fetched once.
+const quoting = new Set();
+export function quoteOf(id, roomId) {
+  const hit = (S.messagesByRoom.value[roomId] ?? []).find((m) => m.id === id) ?? S.quoted.value.get(id);
+  if (hit !== undefined || quoting.has(id)) return hit;
+  quoting.add(id);
+  api.getMessage(id)
+    .then((m) => { S.quoted.value = new Map(S.quoted.value).set(id, m); })
+    .catch(() => {})
+    .finally(() => quoting.delete(id));
+  return undefined;
+}
+
+// Scrolls to a message of the open room and lets it light up for a moment.
+export function jumpTo(id) {
+  const el = document.querySelector(`.timeline [data-id="${id}"]`);
+  if (!el) return false;
+  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+  return true;
 }
 
 export async function toggleReaction(messageId, emoji) {
@@ -262,45 +291,43 @@ function applyReaction({ type, row }) {
   S.reactionsByMessage.value = new Map(S.reactionsByMessage.value).set(row.message_id, next);
 }
 
-export async function openThread(parentId) {
-  S.threadParentId.value = parentId;
-  S.threadMessages.value = [];
-  const list = await api.listMessages(S.currentRoomId.value, { parentId });
-  if (S.threadParentId.value !== parentId) return;
-  S.threadMessages.value = list;
-  hydrate(list);
-}
-
-export function closeThread() {
-  S.threadParentId.value = null;
-  S.threadMessages.value = [];
-}
-
-function bumpReplies(parentId) {
-  api.replyCounts([parentId]).then((counts) => {
-    S.replyCountByMessage.value = new Map(S.replyCountByMessage.value).set(parentId, counts.get(parentId) ?? 0);
-  }).catch(() => {});
-}
-
 export function applyMessage(msg) {
   if (!S.profiles.value.has(msg.user_id)) refreshProfiles();
   countUnread(msg);
-  if (msg.parent_id == null) {
-    if (S.messagesByRoom.value[msg.room_id]) setRoomMessages(msg.room_id, (cur) => mergeMessage(cur, msg));
-  } else {
-    const isNew = !S.threadMessages.value.some((m) => m.id === msg.id);
-    if (S.threadParentId.value === msg.parent_id) S.threadMessages.value = mergeMessage(S.threadMessages.value, msg);
-    if (isNew) bumpReplies(msg.parent_id);
-  }
+  if (S.messagesByRoom.value[msg.room_id]) setRoomMessages(msg.room_id, (cur) => mergeMessage(cur, msg));
+  if (S.quoted.value.has(msg.id)) S.quoted.value = new Map(S.quoted.value).set(msg.id, msg);
 }
 
 function dropMessage(id) {
   const next = {};
   for (const [roomId, list] of Object.entries(S.messagesByRoom.value)) next[roomId] = removeMessage(list, id);
   S.messagesByRoom.value = next;
-  const reply = S.threadMessages.value.find((m) => m.id === id);
-  S.threadMessages.value = removeMessage(S.threadMessages.value, id);
-  if (reply) bumpReplies(reply.parent_id);
+  if (S.quoted.value.has(id)) S.quoted.value = new Map(S.quoted.value).set(id, null);
+}
+
+function applyProfile(p) {
+  const cur = S.profiles.value.get(p.id);
+  S.profiles.value = new Map(S.profiles.value).set(p.id, { ...cur, ...p });
+  if (p.id === S.me.value?.id) S.me.value = { ...S.me.value, ...p };
+}
+
+let statsAt = 0;
+export function refreshStats(force = false) {
+  if (!force && Date.now() - statsAt < 20_000) return;
+  statsAt = Date.now();
+  api.memberStats().then((s) => { S.stats.value = s; }).catch(() => { statsAt = 0; });
+}
+
+export function openCard(userId) {
+  if (!userId) return;
+  S.cardUserId.value = userId;
+  S.dialog.value = 'card';
+  refreshStats();
+}
+
+export async function saveCard({ bio, card }) {
+  await api.updateCard({ bio, card });
+  applyProfile({ id: S.me.value.id, bio: bio.trim(), card });
 }
 
 let profilesInFlight = null;

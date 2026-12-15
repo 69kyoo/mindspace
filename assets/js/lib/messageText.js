@@ -33,3 +33,12 @@ export function mentions(text, username) {
   if (!username) return false;
   return new RegExp(`(?<![\\p{L}\\p{N}_-])@${escape(username)}(?!${NAME})`, 'iu').test(text ?? '');
 }
+
+// One line of the message a reply answers.
+export function replySnippet(msg, max = 90) {
+  if (!msg) return 'Az üzenet már nem érhető el';
+  if (msg.deleted) return 'Törölt üzenet';
+  const text = String(msg.body ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) return msg.image_path ? 'Kép' : '';
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}

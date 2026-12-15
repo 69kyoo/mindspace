@@ -4,6 +4,7 @@ import { validateRoomName } from '../lib/roomName.js';
 import { normalizeInviteCode, INVITE_ALPHABET } from '../lib/inviteCode.js';
 import { validateUpload } from '../lib/upload.js';
 import { EMOJI } from '../lib/reactions.js';
+import { isValidCard, BIO_MAX } from '../lib/profileCard.js';
 
 const fail = (code) => Promise.reject({ code });
 const clone = (x) => structuredClone(x);
@@ -16,10 +17,14 @@ const LINES = [
 
 export function createFakeApi({ member = true, now = () => new Date() } = {}) {
   const users = [
-    { id: 'u-kyoo', username: 'kyoo', avatar_url: null },
-    { id: 'u-bence', username: 'bence', avatar_url: null },
-    { id: 'u-anna', username: 'anna', avatar_url: null },
+    { id: 'u-kyoo', username: 'kyoo', avatar_url: null, bio: 'Ezt a teret én építettem. Érezd otthon magad.',
+      card: { effect: 'halo', frame: 'crown', name: 'chrome', tint: 'white', featured: ['founder', 'pioneer'], tagline: 'a tér őrzője' } },
+    { id: 'u-bence', username: 'bence', avatar_url: null, bio: 'Hangszóró, bakelit, késő esti beszélgetések.',
+      card: { effect: 'pulse', frame: 'radar', name: 'shimmer', tint: 'amber', featured: ['pioneer', 'architect'], tagline: 'zene mindenek felett' } },
+    { id: 'u-anna', username: 'anna', avatar_url: null, bio: '',
+      card: { effect: 'stars', frame: 'orbit', name: 'glow', tint: 'violet', featured: [], tagline: '' } },
   ];
+  const joined = { 'u-kyoo': '2026-12-01T10:00:00Z', 'u-bence': '2026-12-02T09:00:00Z', 'u-anna': '2026-12-08T18:00:00Z' };
   const meId = 'u-kyoo';
   const members = new Map(member ? [[meId, 'admin'], ['u-bence', 'member'], ['u-anna', 'member']] : [['u-bence', 'admin'], ['u-anna', 'member']]);
   const banned = new Set();
@@ -41,7 +46,7 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
   const start = now().getTime() - 3 * 864e5;
   const push = (room_id, user_id, body, extra = {}, at) => {
     const m = {
-      id: nextId++, room_id, user_id, parent_id: null, body, image_path: null,
+      id: nextId++, room_id, user_id, reply_to: null, body, image_path: null,
       created_at: new Date(at ?? now().getTime()).toISOString(), edited_at: null, deleted: false, ...extra,
     };
     messages.push(m);
@@ -91,18 +96,24 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
       if (i >= 0) rooms.splice(i, 1);
       emit('onRoom', { type: 'DELETE', room: { id } });
     },
-    async listMessages(roomId, { before, parentId, limit = 50 } = {}) {
+    async listMessages(roomId, { before, limit = 50 } = {}) {
       if (guard()) return guard();
-      let list = messages.filter((m) => m.room_id === roomId && (parentId ? m.parent_id === parentId : m.parent_id === null));
+      let list = messages.filter((m) => m.room_id === roomId);
       if (before) list = list.filter((m) => m.id < before);
-      return clone(parentId ? list : list.slice(-limit));
+      return clone(list.slice(-limit));
     },
-    async sendMessage({ roomId, body, parentId = null, imagePath = null }) {
+    async getMessage(id) {
+      if (guard()) return guard();
+      const m = messages.find((x) => x.id === id);
+      return m ? clone(m) : null;
+    },
+    async sendMessage({ roomId, body, replyTo = null, imagePath = null }) {
       if (guard()) return guard();
       const text = String(body ?? '');
       if (!text.trim() && !imagePath) return fail('message_empty');
       if (text.length > 4000) return fail('message_too_long');
-      const m = push(roomId, meId, text, { parent_id: parentId, image_path: imagePath });
+      if (replyTo != null && !messages.some((x) => x.id === replyTo && x.room_id === roomId)) return fail('invalid_reply');
+      const m = push(roomId, meId, text, { reply_to: replyTo, image_path: imagePath });
       emit('onMessage', m);
       return clone(m);
     },
@@ -119,7 +130,7 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
       if (!m || (m.user_id !== meId && members.get(meId) !== 'admin')) return fail('not_allowed');
       const path = m.image_path;
       for (let i = reactions.length - 1; i >= 0; i--) if (reactions[i].message_id === id) reactions.splice(i, 1);
-      if (messages.some((x) => x.parent_id === id)) {
+      if (messages.some((x) => x.reply_to === id)) {
         Object.assign(m, { deleted: true, body: '', image_path: null });
         emit('onMessage', m);
       } else {
@@ -146,12 +157,6 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
       const ids = new Set(messageIds);
       return clone(reactions.filter((r) => ids.has(r.message_id)));
     },
-    async replyCounts(parentIds) {
-      const ids = new Set(parentIds);
-      const counts = new Map();
-      for (const m of messages) if (ids.has(m.parent_id)) counts.set(m.parent_id, (counts.get(m.parent_id) ?? 0) + 1);
-      return counts;
-    },
     async uploadImage(roomId, file) {
       if (validateUpload(file)) return fail('image_invalid');
       const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[file.type];
@@ -166,7 +171,7 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
     async unreadCounts() {
       const counts = new Map();
       for (const m of messages) {
-        if (m.parent_id != null || m.deleted || m.user_id === meId) continue;
+        if (m.deleted || m.user_id === meId) continue;
         if (m.id > (reads.get(m.room_id) ?? 0)) counts.set(m.room_id, (counts.get(m.room_id) ?? 0) + 1);
       }
       return counts;
@@ -190,6 +195,28 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
         return fail('avatar_invalid');
       }
       Object.assign(me, { username: name, avatar_url: avatar });
+      emit('onProfile', me);
+    },
+    async updateCard({ bio = '', card = {} } = {}) {
+      if (guard()) return guard();
+      const text = String(bio).trim();
+      if (text.length > BIO_MAX) return fail('bio_too_long');
+      if (!isValidCard(card)) return fail('card_invalid');
+      const me = users.find((u) => u.id === meId);
+      Object.assign(me, { bio: text, card: clone(card) });
+      emit('onProfile', me);
+    },
+    async memberStats() {
+      if (guard()) return guard();
+      const ids = users.filter((u) => members.has(u.id)).map((u) => u.id)
+        .sort((a, b) => joined[a].localeCompare(joined[b]));
+      return new Map(ids.map((id, i) => [id, {
+        user_id: id, role: members.get(id), joined_at: joined[id], join_rank: i + 1,
+        messages: messages.filter((m) => m.user_id === id && !m.deleted).length,
+        reactions_received: reactions.filter((r) => r.user_id !== id && messages.find((m) => m.id === r.message_id)?.user_id === id).length,
+        invites_used: invites.filter((x) => x.created_by === id && x.used_by).length,
+        rooms_created: rooms.filter((r) => r.created_by === id).length,
+      }]));
     },
     async uploadAvatar(file) {
       if (validateUpload(file)) return fail('image_invalid');
@@ -254,8 +281,8 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
     async imageUrl(path) { return blobs.get(path) ?? path; },
     async signOut() {},
     // Demo helper: a message "from someone else", as if it arrived live.
-    simulateIncoming(roomId, userId = 'u-bence', body = 'na, mi újság?', parentId = null) {
-      emit('onMessage', push(roomId, userId, body, { parent_id: parentId }));
+    simulateIncoming(roomId, userId = 'u-bence', body = 'na, mi újság?', replyTo = null) {
+      emit('onMessage', push(roomId, userId, body, { reply_to: replyTo }));
     },
   };
 }

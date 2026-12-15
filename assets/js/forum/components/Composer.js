@@ -1,13 +1,16 @@
 // Message box: Enter sends, Shift+Enter makes a new line. Images: 📎, paste or drop.
 import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { send } from '../actions.js';
+import { send, cancelReply, jumpTo } from '../actions.js';
+import { replyTo } from '../state.js';
+import { replySnippet } from '../../lib/messageText.js';
+import { cardOf } from './ProfileCard.js';
 import { authErrorMessage } from '../../lib/authErrors.js';
 import { validateUpload, IMAGE_TYPES } from '../../lib/upload.js';
 
 const MAX = 4000;
 
-export function Composer({ placeholder, parentId = null, onTyping }) {
+export function Composer({ placeholder, onTyping }) {
   const [text, setText] = useState('');
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -47,7 +50,7 @@ export function Composer({ placeholder, parentId = null, onTyping }) {
     setBusy(true);
     setError('');
     try {
-      await send(text, { parentId, file });
+      await send(text, { file });
       setText('');
       setFile(null);
       requestAnimationFrame(() => { grow(); area.current?.focus(); });
@@ -60,6 +63,7 @@ export function Composer({ placeholder, parentId = null, onTyping }) {
 
   function onKeyDown(e) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) submit(e);
+    if (e.key === 'Escape' && replyTo.value) { e.stopPropagation(); cancelReply(); }
   }
 
   function onPaste(e) {
@@ -74,10 +78,19 @@ export function Composer({ placeholder, parentId = null, onTyping }) {
   }
 
   const canSend = !busy && (text.trim() || file);
+  const answering = replyTo.value;
   return html`
     <form class=${`composer${dragging ? ' dragging' : ''}`} onSubmit=${submit}
       onDragOver=${(e) => { e.preventDefault(); setDragging(true); }}
       onDragLeave=${() => setDragging(false)} onDrop=${onDrop}>
+      ${answering && html`
+        <div class="reply-bar" key=${answering.id}>
+          <button type="button" class="reply-to" onClick=${() => jumpTo(answering.id)}>
+            <span>Válasz neki: <b>${cardOf(answering.user_id).profile.username}</b></span>
+            <span class="reply-snip">${replySnippet(answering)}</span>
+          </button>
+          <button type="button" class="reply-x" aria-label="Válasz elvetése" onClick=${cancelReply}>×</button>
+        </div>`}
       ${preview && html`
         <div class="attach-preview">
           <img src=${preview} alt="A csatolt kép előnézete" />

@@ -49,3 +49,10 @@ test('room and message codes map to Hungarian', () => {
 test('image_invalid maps to Hungarian', () => {
   assert.equal(authErrorMessage({ code: 'image_invalid' }), 'Csak kép küldhető (PNG, JPG, GIF, WEBP), legfeljebb 5 MB.');
 });
+
+test('reply and profile card errors are explained', async () => {
+  const { authErrorMessage } = await import('../assets/js/lib/authErrors.js');
+  assert.match(authErrorMessage({ code: 'invalid_reply' }), /válasz/i);
+  assert.match(authErrorMessage({ code: 'card_invalid' }), /kártya/i);
+  assert.match(authErrorMessage({ code: 'bio_too_long' }), /160/);
+});
