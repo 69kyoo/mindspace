@@ -277,7 +277,7 @@ ok('foreign avatar URL rejected', errMsg(r) === 'avatar_invalid', errMsg(r));
 r = await rpc('update_profile', { new_username: `Ákos_${tag}`.slice(0, 20), new_avatar: `${M1.id}/${randomUUID()}.webp` }, M1.token);
 ok('own avatar path + accented name accepted', r.status < 300, errMsg(r));
 r = await rpc('update_profile', { new_username: `Ákos_${tag}`.slice(0, 20), new_avatar: 'https://cdn.discordapp.com/avatars/1/abc.png' }, M1.token);
-ok('Discord CDN avatar accepted', r.status < 300, errMsg(r));
+ok('avatar of an older Discord account is still accepted', r.status < 300, errMsg(r));
 r = await rpc('update_profile', { new_username: 'kivulallo', new_avatar: null }, O.token);
 ok('outsider cannot update profile', errMsg(r) === 'not_member', errMsg(r));
 const evil = await signup('ev', { avatar_url: 'https://evil.example/t.gif' });

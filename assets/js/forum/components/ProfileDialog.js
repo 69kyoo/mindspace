@@ -2,13 +2,14 @@
 // featured badges) with a live preview, and the whole badge collection with progress.
 import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { me, dialog, stats } from '../state.js';
-import { saveProfile, saveCard, signOut, refreshStats } from '../actions.js';
+import { me, dialog, stats, account } from '../state.js';
+import { saveProfile, saveCard, setPassword, signOut, refreshStats } from '../actions.js';
 import { Avatar } from './Avatar.js';
 import { Modal } from './Modal.js';
 import { Medal } from './Medal.js';
 import { ProfileCard, FramedAvatar, NameTag, Effect } from './ProfileCard.js';
 import { authErrorMessage } from '../../lib/authErrors.js';
+import { validatePassword } from '../../lib/validation.js';
 import { validateUpload, IMAGE_TYPES } from '../../lib/upload.js';
 import {
   BADGES, EFFECTS, FRAMES, NAME_STYLES, TINTS, RARITY_NAME, FEATURED_MAX, BIO_MAX, TAGLINE_MAX,
@@ -36,6 +37,40 @@ function Choice({ label, items, value, onPick, earned, render }) {
     </fieldset>`;
 }
 
+// Not a form of its own: it lives inside the card editor's form and saves by itself.
+function Password() {
+  const [value, setValue] = useState('');
+  const [said, setSaid] = useState(null); // { ok, text }
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    const problem = validatePassword(value);
+    if (problem) return setSaid({ text: problem });
+    setBusy(true);
+    try {
+      await setPassword(value);
+      setValue('');
+      setSaid({ ok: true, text: 'Kész. Mostantól ezzel a jelszóval tudsz belépni.' });
+    } catch (err) {
+      setSaid({ text: authErrorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return html`
+    <section class="ed-section">
+      <h3>Belépés <em>${account.value.email}</em></h3>
+      ${account.value.needsPassword && html`<p class="hint">Ehhez a fiókhoz még nincs jelszó. Adj meg egyet: ezzel és a fenti e-mail-címmel tudsz majd belépni.</p>`}
+      <div class="password-row">
+        <label class="field"><span>Új jelszó</span>
+          <input type="password" value=${value} autocomplete="new-password" placeholder="legalább 8 karakter"
+            onInput=${(e) => { setValue(e.currentTarget.value); setSaid(null); }}
+            onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} /></label>
+        <button type="button" class="ghost" disabled=${busy || !value} onClick=${save}>${busy ? 'Mentés…' : 'Jelszó mentése'}</button>
+      </div>
+      ${said && html`<p class=${`message${said.ok ? ' ok' : ''}`} role="status">${said.text}</p>`}
+    </section>`;
+}
+
 export function ProfileDialog() {
   const mine = me.value;
   const start = normalizeCard(mine.card);
@@ -48,6 +83,7 @@ export function ProfileDialog() {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [urgent] = useState(account.value.needsPassword); // keeps its place once the password is set
   const picker = useRef(null);
 
   useEffect(() => { refreshStats(true); }, []);
@@ -140,6 +176,8 @@ export function ProfileDialog() {
             </label>
           </section>
 
+          ${urgent && html`<${Password} />`}
+
           <section class="ed-section">
             <h3>Megjelenés</h3>
             <p class="hint">A zárt elemeket egy elég ritka jelvény nyitja meg.</p>
@@ -188,6 +226,8 @@ export function ProfileDialog() {
               })}
             </ul>
           </section>
+
+          ${!urgent && html`<${Password} />`}
         </div>
 
         <aside class="editor-preview" aria-label="Előnézet">

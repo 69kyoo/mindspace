@@ -9,6 +9,8 @@ const BY_CODE = {
   email_exists: ALREADY,
   username_taken: 'Ez a felhasználónév már foglalt.',
   weak_password: 'Túl gyenge jelszó – legalább 8 karakter kell.',
+  same_password: 'Ez a mostani jelszavad. Adj meg egy másikat.',
+  reauthentication_needed: 'Ehhez frissebb belépés kell. Lépj ki, lépj be újra, és próbáld meg még egyszer.',
   over_request_rate_limit: 'Túl sok próbálkozás. Várj egy kicsit, és próbáld újra.',
   invite_invalid: 'Ez a meghívókód érvénytelen vagy lejárt.',
   banned: 'Ezt a fiókot kitiltották.',

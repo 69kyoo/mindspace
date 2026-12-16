@@ -18,6 +18,16 @@ export function validateEmail(email) {
   return null;
 }
 
+/**
+ * Can this account come back with e-mail and password? Accounts made through the former Discord
+ * login never got a password; they can set one while they are still signed in.
+ * @param {{ app_metadata?: { provider?: string, providers?: string[] }, user_metadata?: { has_password?: boolean } } | null} user
+ */
+export function needsPassword(user) {
+  const { provider, providers = provider ? [provider] : [] } = user?.app_metadata ?? {};
+  return providers.length > 0 && !providers.includes('email') && user.user_metadata?.has_password !== true;
+}
+
 export function validatePassword(pw) {
   if ((pw ?? '').length < 8) return 'A jelszó legalább 8 karakter legyen.';
   return null;

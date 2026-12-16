@@ -1,17 +1,15 @@
-// What keeps the skeleton alive: it breathes, sways on its feet, turns its head after the
+// What keeps the body alive: it breathes, sways on its feet, turns its head after the
 // pointer (overshooting a little, like a real neck), and its arms hang like pendulums, so every
 // movement of the body swings them. A jolt (a click) sends a shudder through all of it.
 // Damped springs, integrated in fixed small steps; output is one 4×4 matrix per bone (column-
-// major, ready for WebGL), in the points' space (brain units). Pure and deterministic.
+// major, ready for WebGL), in the figure's space. Pure and deterministic.
 import { BONES, BONE_COUNT } from './rig.js';
-import { SKELETON } from './skeleton.js';
 
-const K = SKELETON.cm;
-const P = (x, y, z) => [x * K, y * K, z * K];
+// where the body bends, in figure units (1 = 10 cm); measured on the atlas, see figure.json
 export const JOINTS = {
-  sole: P(0, -165, 0), lumbar: P(0, -75, -6), neck: P(0, -8, -3), jaw: P(0, -6.3, -0.7),
-  shoulderL: P(17.4, -27.8, -2.4), elbowL: P(21, -57, -2),
-  shoulderR: P(-17.4, -27.8, -2.4), elbowR: P(-21, -57, -2),
+  sole: [0, -8.5337, 0.4142], lumbar: [0, 1.5071, -0.1549], neck: [0, 6.8843, 0.0245], jaw: [0, 7.1774, 0.2666],
+  shoulderL: [1.6364, 5.3257, 0.098], elbowL: [2.085, 2.5881, -0.0042],
+  shoulderR: [-1.6328, 5.3112, 0.1222], elbowR: [-2.0918, 2.5865, -0.0058],
 };
 const H = 1 / 120; // integration step (s)
 

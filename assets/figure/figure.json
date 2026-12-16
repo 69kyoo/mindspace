@@ -1,0 +1,890 @@
+{
+ "source": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+ "total": 96000,
+ "base": 36000,
+ "halfHeight": 8.534,
+ "joints": {
+  "shoulderL": [
+   1.6364,
+   5.3257,
+   0.098
+  ],
+  "elbowL": [
+   2.085,
+   2.5881,
+   -0.0042
+  ],
+  "kneeL": [
+   0.7386,
+   -3.9558,
+   0.051
+  ],
+  "shoulderR": [
+   -1.6328,
+   5.3112,
+   0.1222
+  ],
+  "elbowR": [
+   -2.0918,
+   2.5865,
+   -0.0058
+  ],
+  "kneeR": [
+   -0.7206,
+   -3.9466,
+   0.0469
+  ],
+  "neck": [
+   0,
+   6.8843,
+   0.0245
+  ],
+  "jaw": [
+   0,
+   7.1774,
+   0.2666
+  ],
+  "lumbar": [
+   0,
+   1.5071,
+   -0.1549
+  ],
+  "sole": [
+   0,
+   -8.5337,
+   0.4142
+  ],
+  "head": [
+   0,
+   7.6215,
+   -0.0067
+  ],
+  "heart": [
+   0.1739,
+   4.4456,
+   0.5717
+  ]
+ },
+ "regions": [
+  {
+   "key": "skull",
+   "hu": "Koponya",
+   "latin": "Cranium"
+  },
+  {
+   "key": "jaw",
+   "hu": "Állkapocs",
+   "latin": "Mandibula"
+  },
+  {
+   "key": "neck",
+   "hu": "Nyak",
+   "latin": "Collum"
+  },
+  {
+   "key": "spine",
+   "hu": "Gerinc",
+   "latin": "Columna vertebralis"
+  },
+  {
+   "key": "ribs",
+   "hu": "Bordakosár",
+   "latin": "Cavea thoracis"
+  },
+  {
+   "key": "shoulders",
+   "hu": "Vállöv",
+   "latin": "Cingulum pectorale"
+  },
+  {
+   "key": "arms",
+   "hu": "Karok",
+   "latin": "Brachia"
+  },
+  {
+   "key": "hands",
+   "hu": "Kezek",
+   "latin": "Manus"
+  },
+  {
+   "key": "pelvis",
+   "hu": "Medence",
+   "latin": "Pelvis"
+  },
+  {
+   "key": "legs",
+   "hu": "Lábszárak",
+   "latin": "Crura"
+  },
+  {
+   "key": "feet",
+   "hu": "Lábfejek",
+   "latin": "Pedes"
+  },
+  {
+   "key": "frontal",
+   "hu": "Homloklebeny",
+   "latin": "Lobus frontalis"
+  },
+  {
+   "key": "parietal",
+   "hu": "Falcsonti lebeny",
+   "latin": "Lobus parietalis"
+  },
+  {
+   "key": "temporal",
+   "hu": "Halántéklebeny",
+   "latin": "Lobus temporalis"
+  },
+  {
+   "key": "occipital",
+   "hu": "Nyakszirtlebeny",
+   "latin": "Lobus occipitalis"
+  },
+  {
+   "key": "limbic",
+   "hu": "Limbikus kéreg",
+   "latin": "Lobus limbicus"
+  },
+  {
+   "key": "cerebellum",
+   "hu": "Kisagy",
+   "latin": "Cerebellum"
+  },
+  {
+   "key": "stem",
+   "hu": "Agytörzs",
+   "latin": "Truncus cerebri"
+  },
+  {
+   "key": "ventricles",
+   "hu": "Szívkamrák",
+   "latin": "Ventriculi cordis"
+  },
+  {
+   "key": "atria",
+   "hu": "Pitvarok",
+   "latin": "Atria cordis"
+  },
+  {
+   "key": "aorta",
+   "hu": "Főverőér",
+   "latin": "Aorta"
+  },
+  {
+   "key": "pulmonary",
+   "hu": "Tüdőerek",
+   "latin": "Vasa pulmonalia"
+  },
+  {
+   "key": "cava",
+   "hu": "Üres visszerek",
+   "latin": "Venae cavae"
+  },
+  {
+   "key": "coronary",
+   "hu": "Koszorúerek",
+   "latin": "Vasa coronaria"
+  },
+  {
+   "key": "cord",
+   "hu": "Gerincvelő",
+   "latin": "Medulla spinalis"
+  },
+  {
+   "key": "armNerves",
+   "hu": "A kar idegei",
+   "latin": "Plexus brachialis"
+  },
+  {
+   "key": "trunkNerves",
+   "hu": "Bordaközi idegek",
+   "latin": "Nervi intercostales"
+  },
+  {
+   "key": "legNerves",
+   "hu": "A láb idegei",
+   "latin": "Plexus lumbosacralis"
+  },
+  {
+   "key": "space",
+   "hu": "",
+   "latin": ""
+  }
+ ],
+ "parts": [
+  [
+   "Homlokcsont",
+   "Os frontale",
+   0
+  ],
+  [
+   "Falcsont",
+   "Os parietale",
+   0
+  ],
+  [
+   "Nyakszirtcsont",
+   "Os occipitale",
+   0
+  ],
+  [
+   "Halántékcsont",
+   "Os temporale",
+   0
+  ],
+  [
+   "Ékcsont",
+   "Os sphenoidale",
+   0
+  ],
+  [
+   "Rostacsont",
+   "Os ethmoidale",
+   0
+  ],
+  [
+   "Járomcsont",
+   "Os zygomaticum",
+   0
+  ],
+  [
+   "Felső állcsont",
+   "Maxilla",
+   0
+  ],
+  [
+   "Orrcsont",
+   "Os nasale",
+   0
+  ],
+  [
+   "Arckoponya",
+   "Viscerocranium",
+   0
+  ],
+  [
+   "Állkapocs",
+   "Mandibula",
+   1
+  ],
+  [
+   "Felső fogsor",
+   "Dentes superiores",
+   0
+  ],
+  [
+   "Alsó fogsor",
+   "Dentes inferiores",
+   1
+  ],
+  [
+   "Nyelvcsont",
+   "Os hyoideum",
+   2
+  ],
+  [
+   "Fejgyám (I. nyakcsigolya)",
+   "Atlas",
+   2
+  ],
+  [
+   "Forgó (II. nyakcsigolya)",
+   "Axis",
+   2
+  ],
+  [
+   "Harmadik nyakcsigolya",
+   "Vertebra cervicalis 3",
+   2
+  ],
+  [
+   "Negyedik nyakcsigolya",
+   "Vertebra cervicalis 4",
+   2
+  ],
+  [
+   "Ötödik nyakcsigolya",
+   "Vertebra cervicalis 5",
+   2
+  ],
+  [
+   "Hatodik nyakcsigolya",
+   "Vertebra cervicalis 6",
+   2
+  ],
+  [
+   "Hetedik nyakcsigolya",
+   "Vertebra cervicalis 7",
+   2
+  ],
+  [
+   "Első hátcsigolya",
+   "Vertebra thoracica 1",
+   3
+  ],
+  [
+   "Második hátcsigolya",
+   "Vertebra thoracica 2",
+   3
+  ],
+  [
+   "Harmadik hátcsigolya",
+   "Vertebra thoracica 3",
+   3
+  ],
+  [
+   "Negyedik hátcsigolya",
+   "Vertebra thoracica 4",
+   3
+  ],
+  [
+   "Ötödik hátcsigolya",
+   "Vertebra thoracica 5",
+   3
+  ],
+  [
+   "Hatodik hátcsigolya",
+   "Vertebra thoracica 6",
+   3
+  ],
+  [
+   "Hetedik hátcsigolya",
+   "Vertebra thoracica 7",
+   3
+  ],
+  [
+   "Nyolcadik hátcsigolya",
+   "Vertebra thoracica 8",
+   3
+  ],
+  [
+   "Kilencedik hátcsigolya",
+   "Vertebra thoracica 9",
+   3
+  ],
+  [
+   "Tizedik hátcsigolya",
+   "Vertebra thoracica 10",
+   3
+  ],
+  [
+   "Tizenegyedik hátcsigolya",
+   "Vertebra thoracica 11",
+   3
+  ],
+  [
+   "Tizenkettedik hátcsigolya",
+   "Vertebra thoracica 12",
+   3
+  ],
+  [
+   "Első ágyékcsigolya",
+   "Vertebra lumbalis 1",
+   3
+  ],
+  [
+   "Második ágyékcsigolya",
+   "Vertebra lumbalis 2",
+   3
+  ],
+  [
+   "Harmadik ágyékcsigolya",
+   "Vertebra lumbalis 3",
+   3
+  ],
+  [
+   "Negyedik ágyékcsigolya",
+   "Vertebra lumbalis 4",
+   3
+  ],
+  [
+   "Ötödik ágyékcsigolya",
+   "Vertebra lumbalis 5",
+   3
+  ],
+  [
+   "Porckorong",
+   "Discus intervertebralis",
+   3
+  ],
+  [
+   "Keresztcsont",
+   "Os sacrum",
+   8
+  ],
+  [
+   "Farokcsont",
+   "Os coccygis",
+   8
+  ],
+  [
+   "Első borda",
+   "Costa 1",
+   4
+  ],
+  [
+   "Második borda",
+   "Costa 2",
+   4
+  ],
+  [
+   "Harmadik borda",
+   "Costa 3",
+   4
+  ],
+  [
+   "Negyedik borda",
+   "Costa 4",
+   4
+  ],
+  [
+   "Ötödik borda",
+   "Costa 5",
+   4
+  ],
+  [
+   "Hatodik borda",
+   "Costa 6",
+   4
+  ],
+  [
+   "Hetedik borda",
+   "Costa 7",
+   4
+  ],
+  [
+   "Nyolcadik borda",
+   "Costa 8",
+   4
+  ],
+  [
+   "Kilencedik borda",
+   "Costa 9",
+   4
+  ],
+  [
+   "Tizedik borda",
+   "Costa 10",
+   4
+  ],
+  [
+   "Tizenegyedik borda",
+   "Costa 11",
+   4
+  ],
+  [
+   "Tizenkettedik borda",
+   "Costa 12",
+   4
+  ],
+  [
+   "Bordaporc",
+   "Cartilago costalis",
+   4
+  ],
+  [
+   "Szegycsont",
+   "Sternum",
+   4
+  ],
+  [
+   "Kulcscsont",
+   "Clavicula",
+   5
+  ],
+  [
+   "Lapocka",
+   "Scapula",
+   5
+  ],
+  [
+   "Felkarcsont",
+   "Humerus",
+   6
+  ],
+  [
+   "Orsócsont",
+   "Radius",
+   6
+  ],
+  [
+   "Singcsont",
+   "Ulna",
+   6
+  ],
+  [
+   "Sajkacsont (kéztő)",
+   "Os scaphoideum",
+   7
+  ],
+  [
+   "Holdascsont",
+   "Os lunatum",
+   7
+  ],
+  [
+   "Háromszögletű csont",
+   "Os triquetrum",
+   7
+  ],
+  [
+   "Borsócsont",
+   "Os pisiforme",
+   7
+  ],
+  [
+   "Trapézcsont",
+   "Os trapezium",
+   7
+  ],
+  [
+   "Trapezoid csont",
+   "Os trapezoideum",
+   7
+  ],
+  [
+   "Fejescsont",
+   "Os capitatum",
+   7
+  ],
+  [
+   "Horgascsont",
+   "Os hamatum",
+   7
+  ],
+  [
+   "Kézközépcsont",
+   "Os metacarpi",
+   7
+  ],
+  [
+   "Ujjperc (kéz)",
+   "Phalanx manus",
+   7
+  ],
+  [
+   "Medencecsont",
+   "Os coxae",
+   8
+  ],
+  [
+   "Combcsont",
+   "Femur",
+   9
+  ],
+  [
+   "Térdkalács",
+   "Patella",
+   9
+  ],
+  [
+   "Sípcsont",
+   "Tibia",
+   9
+  ],
+  [
+   "Szárkapocscsont",
+   "Fibula",
+   9
+  ],
+  [
+   "Ugrócsont",
+   "Talus",
+   10
+  ],
+  [
+   "Sarokcsont",
+   "Calcaneus",
+   10
+  ],
+  [
+   "Sajkacsont (lábtő)",
+   "Os naviculare",
+   10
+  ],
+  [
+   "Köbcsont",
+   "Os cuboideum",
+   10
+  ],
+  [
+   "Ékcsont (lábtő)",
+   "Os cuneiforme",
+   10
+  ],
+  [
+   "Lábközépcsont",
+   "Os metatarsi",
+   10
+  ],
+  [
+   "Ujjperc (láb)",
+   "Phalanx pedis",
+   10
+  ],
+  [
+   "Felső homloktekervény",
+   "Gyrus frontalis superior",
+   11
+  ],
+  [
+   "Középső homloktekervény",
+   "Gyrus frontalis medius",
+   11
+  ],
+  [
+   "Alsó homloktekervény",
+   "Gyrus frontalis inferior",
+   11
+  ],
+  [
+   "Szemgödri tekervény",
+   "Gyri orbitales",
+   11
+  ],
+  [
+   "Mozgatókéreg",
+   "Gyrus praecentralis",
+   11
+  ],
+  [
+   "Érzőkéreg",
+   "Gyrus postcentralis",
+   12
+  ],
+  [
+   "Felső fali lebenyke",
+   "Lobulus parietalis superior",
+   12
+  ],
+  [
+   "Szegély feletti tekervény",
+   "Gyrus supramarginalis",
+   12
+  ],
+  [
+   "Szögleti tekervény",
+   "Gyrus angularis",
+   12
+  ],
+  [
+   "Felső halántéktekervény",
+   "Gyrus temporalis superior",
+   13
+  ],
+  [
+   "Középső halántéktekervény",
+   "Gyrus temporalis medius",
+   13
+  ],
+  [
+   "Alsó halántéktekervény",
+   "Gyrus temporalis inferior",
+   13
+  ],
+  [
+   "Orsótekervény",
+   "Gyrus fusiformis",
+   13
+  ],
+  [
+   "Nyakszirtlebeny",
+   "Lobus occipitalis",
+   14
+  ],
+  [
+   "Övtekervény",
+   "Gyrus cinguli",
+   15
+  ],
+  [
+   "Hippokampusz melletti tekervény",
+   "Gyrus parahippocampalis",
+   15
+  ],
+  [
+   "Sziget",
+   "Insula",
+   15
+  ],
+  [
+   "Kisagy",
+   "Cerebellum",
+   16
+  ],
+  [
+   "Híd és középagy",
+   "Pons et mesencephalon",
+   17
+  ],
+  [
+   "Nyúltvelő",
+   "Medulla oblongata",
+   17
+  ],
+  [
+   "Szívkamrák",
+   "Ventriculi cordis",
+   18
+  ],
+  [
+   "Bal pitvar",
+   "Atrium sinistrum",
+   19
+  ],
+  [
+   "Jobb pitvar",
+   "Atrium dextrum",
+   19
+  ],
+  [
+   "Főverőér",
+   "Aorta",
+   20
+  ],
+  [
+   "Tüdőverőér",
+   "Truncus pulmonalis",
+   21
+  ],
+  [
+   "Tüdővisszér",
+   "Vena pulmonalis",
+   21
+  ],
+  [
+   "Felső üres visszér",
+   "Vena cava superior",
+   22
+  ],
+  [
+   "Alsó üres visszér",
+   "Vena cava inferior",
+   22
+  ],
+  [
+   "Jobb koszorúér",
+   "Arteria coronaria dextra",
+   23
+  ],
+  [
+   "Bal koszorúér",
+   "Arteria coronaria sinistra",
+   23
+  ],
+  [
+   "Szívvisszér",
+   "Vena cordis",
+   23
+  ],
+  [
+   "Gerincvelő",
+   "Medulla spinalis",
+   24
+  ],
+  [
+   "A kar idegei",
+   "Plexus brachialis",
+   25
+  ],
+  [
+   "Bordaközi ideg",
+   "Nervus intercostalis",
+   26
+  ],
+  [
+   "A láb idegei",
+   "Plexus lumbosacralis",
+   27
+  ],
+  [
+   "",
+   "",
+   28
+  ]
+ ],
+ "counts": {
+  "skeleton": {
+   "spine": 6735,
+   "ribs": 11652,
+   "skull": 8170,
+   "trunkNerves": 2255,
+   "stem": 372,
+   "legs": 10272,
+   "ventricles": 548,
+   "space": 8640,
+   "legNerves": 3769,
+   "hands": 4267,
+   "cerebellum": 829,
+   "jaw": 1467,
+   "armNerves": 2798,
+   "feet": 5724,
+   "pelvis": 6864,
+   "parietal": 1760,
+   "pulmonary": 915,
+   "temporal": 1532,
+   "neck": 2011,
+   "arms": 4799,
+   "atria": 851,
+   "shoulders": 3319,
+   "frontal": 2761,
+   "coronary": 767,
+   "cava": 280,
+   "cord": 778,
+   "aorta": 959,
+   "occipital": 593,
+   "limbic": 313
+  },
+  "brain": {
+   "frontal": 30764,
+   "space": 5760,
+   "stem": 4424,
+   "limbic": 1581,
+   "temporal": 17464,
+   "parietal": 19410,
+   "cerebellum": 9962,
+   "occipital": 6635
+  },
+  "heart": {
+   "ventricles": 16174,
+   "pulmonary": 19252,
+   "space": 6720,
+   "aorta": 19165,
+   "coronary": 11272,
+   "atria": 18223,
+   "cava": 5194
+  },
+  "nerves": {
+   "spine": 2021,
+   "ribs": 3335,
+   "skull": 2519,
+   "trunkNerves": 9331,
+   "stem": 372,
+   "legs": 3066,
+   "ventricles": 548,
+   "space": 8640,
+   "legNerves": 25651,
+   "hands": 1204,
+   "cerebellum": 829,
+   "jaw": 445,
+   "armNerves": 18581,
+   "feet": 1694,
+   "pelvis": 2006,
+   "parietal": 1760,
+   "pulmonary": 915,
+   "temporal": 1532,
+   "neck": 576,
+   "arms": 1415,
+   "atria": 851,
+   "shoulders": 919,
+   "frontal": 2761,
+   "coronary": 767,
+   "cava": 280,
+   "cord": 2117,
+   "aorta": 959,
+   "occipital": 593,
+   "limbic": 313
+  }
+ }
+}

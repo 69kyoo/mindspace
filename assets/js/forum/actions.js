@@ -4,6 +4,11 @@ import { mergeMessage, removeMessage, resyncLatest } from '../lib/messageList.js
 import { serverUnread } from '../lib/unread.js';
 import { takePendingInvite } from '../lib/pendingInvite.js';
 import { authErrorMessage } from '../lib/authErrors.js';
+import { createBus, presenceChange } from '../lib/events.js';
+import { mentions } from '../lib/messageText.js';
+
+/** Announces what really happened (see lib/events.js); nothing here depends on who listens. */
+export const bus = createBus();
 
 let api;
 let loginUrl = 'index.html';
@@ -46,6 +51,7 @@ export async function boot() {
       return;
     }
     await enterChat();
+    S.account.value = await api.account();
   } catch (err) {
     S.notice.value = authErrorMessage(err);
     S.phase.value = 'error';
@@ -57,6 +63,7 @@ export async function redeem(code) {
   S.me.value = await api.me();
   S.notice.value = '';
   await enterChat();
+  S.account.value = await api.account();
 }
 
 async function enterChat() {
@@ -75,7 +82,11 @@ async function enterChat() {
   presence?.leave();
   presence = api.presence({
     me: S.me.value,
-    onSync: (list) => { S.online.value = list; },
+    onSync: (list) => {
+      const change = presenceChange(S.online.value, list), first = !S.online.value.length;
+      S.online.value = list;
+      if (!first && (change.joined.length || change.left.length)) bus.emit('presence', change);
+    },
     onTyping: showTyping,
   });
   refreshUnread();
@@ -100,6 +111,7 @@ function applyPin(msg) {
   const on = msg.pinned_at && !msg.deleted && msg.room_id === S.currentRoomId.value;
   const next = on ? [...rest, msg] : rest;
   if (!on && rest.length === S.pins.value.length) return;
+  if (on && rest.length === S.pins.value.length) bus.emit('pin', { msg });
   S.pins.value = next.sort((a, b) => b.pinned_at.localeCompare(a.pinned_at) || b.id - a.id);
 }
 
@@ -168,8 +180,9 @@ function onStatus(status) {
     if (subscribedOnce) resync(); // catch up after a drop
     subscribedOnce = true;
     if (S.notice.value === OFFLINE) S.notice.value = '';
+    bus.emit('status', { ok: true });
   } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-    if (subscribedOnce) S.notice.value = OFFLINE;
+    if (subscribedOnce) { S.notice.value = OFFLINE; bus.emit('status', { ok: false }); }
   }
 }
 const OFFLINE = 'Megszakadt a kapcsolat. Újracsatlakozás…';
@@ -205,6 +218,7 @@ function showTyping({ roomId, userId }) {
   if (userId === S.me.value?.id) return;
   const name = S.profiles.value.get(userId)?.username;
   if (!name) return;
+  bus.emit('typing', { userId });
   const key = `${roomId}/${name}`;
   clearTimeout(typingTimers.get(key));
   const cur = S.typingByRoom.value[roomId] ?? [];
@@ -345,14 +359,21 @@ function applyReaction({ type, row }) {
   else if (rows.some(same)) return;
   else next = [...rows, row];
   S.reactionsByMessage.value = new Map(S.reactionsByMessage.value).set(row.message_id, next);
+  if (type !== 'DELETE') bus.emit('reaction', { row, mine: row.user_id === S.me.value?.id });
 }
 
 export function applyMessage(msg) {
   if (!S.profiles.value.has(msg.user_id)) refreshProfiles();
   applyPin(msg);
   countUnread(msg);
-  if (S.messagesByRoom.value[msg.room_id]) setRoomMessages(msg.room_id, (cur) => mergeMessage(cur, msg));
+  const list = S.messagesByRoom.value[msg.room_id];
+  const fresh = list && !msg.deleted && msg.id > (list.at(-1)?.id ?? 0); // not an edit, a pin or the echo of our own
+  if (list) setRoomMessages(msg.room_id, (cur) => mergeMessage(cur, msg));
   if (S.quoted.value.has(msg.id)) S.quoted.value = new Map(S.quoted.value).set(msg.id, msg);
+  if (fresh) {
+    const mine = msg.user_id === S.me.value?.id;
+    bus.emit('message', { msg, mine, mentionsMe: !mine && mentions(msg.body ?? '', S.me.value?.username ?? '') });
+  }
 }
 
 function dropMessage(id) {
@@ -406,7 +427,14 @@ function applyRoom({ type, room }) {
   }
 }
 
+export async function setPassword(password) {
+  await api.setPassword(password);
+  S.account.value = await api.account();
+}
+
 export async function signOut() {
+  if (S.account.value.needsPassword
+    && !confirm('Ehhez a fiókhoz még nincs jelszó, ezért kilépés után nem tudsz visszajönni. Biztosan kilépsz?')) return;
   unsubscribe?.();
   presence?.leave();
   await api.signOut();

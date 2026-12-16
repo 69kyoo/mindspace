@@ -47,7 +47,7 @@ $$;
 revoke all on function public.username_available(text) from public;
 grant execute on function public.username_available(text) to anon, authenticated;
 
--- Creates the profile when a user signs up (email form or Discord).
+-- Creates the profile when a user signs up.
 -- Never fails on a name clash: it appends _1234-style suffixes instead.
 create or replace function public.handle_new_user()
 returns trigger
@@ -61,13 +61,7 @@ declare
   candidate text;
   tries int := 0;
 begin
-  base := coalesce(
-    nullif(meta ->> 'username', ''),
-    nullif(meta -> 'custom_claims' ->> 'global_name', ''),
-    nullif(meta ->> 'full_name', ''),
-    nullif(meta ->> 'name', ''),
-    'tag'
-  );
+  base := coalesce(nullif(meta ->> 'username', ''), 'tag');
   base := regexp_replace(base, '[^[:alnum:]_-]', '', 'g');
   if char_length(base) < 3 then
     base := rpad(coalesce(nullif(base, ''), 'tag'), 3, '_');
@@ -84,11 +78,7 @@ begin
     end if;
   end loop;
 
-  -- Avatar URLs are kept only from Discord's CDN (signup metadata is user-controlled).
-  insert into public.profiles (id, username, avatar_url)
-  values (new.id, candidate,
-          case when meta ->> 'avatar_url' ~ '^https://cdn\.discordapp\.com/[A-Za-z0-9/._-]+$'
-               then meta ->> 'avatar_url' end);
+  insert into public.profiles (id, username) values (new.id, candidate);
   return new;
 end;
 $$;

@@ -1,4 +1,5 @@
-// Wires the login / registration panel to Supabase Auth.
+// Wires the login / registration panel to Supabase Auth. What the page does with the result (and
+// how the brain behind it feels about it) is up to the callbacks.
 import { supabase, isConfigured, lobbyUrl } from './supabaseClient.js';
 import { validateUsername, validateEmail, validatePassword } from './lib/validation.js';
 import { authErrorMessage } from './lib/authErrors.js';
@@ -7,7 +8,8 @@ import { savePendingInvite } from './lib/pendingInvite.js';
 
 const NOT_CONFIGURED = 'A szerver még nincs beállítva. Próbáld később.';
 
-export function initAuth({ brainReady }) {
+/** @param {{ onEnter: () => Promise<void> | void, onInput?: () => void, onFail?: () => void, demo?: boolean }} on */
+export function initAuth({ onEnter, onInput, onFail, demo = false }) {
   const form = document.getElementById('auth-form');
   const tabLogin = document.getElementById('tab-login');
   const tabRegister = document.getElementById('tab-register');
@@ -16,13 +18,12 @@ export function initAuth({ brainReady }) {
   const inviteInput = inviteField.querySelector('input');
   const passwordInput = form.elements.password;
   const submit = document.getElementById('submit-btn');
-  const discord = document.getElementById('discord-btn');
   const message = document.getElementById('auth-message');
   let mode = 'login';
   let busy = false;
 
-  // Already signed in (or just back from Discord): go straight to the lobby.
-  if (isConfigured) {
+  // Already signed in: go straight to the lobby.
+  if (isConfigured && !demo) {
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) location.replace(lobbyUrl());
     });
@@ -39,7 +40,6 @@ export function initAuth({ brainReady }) {
     tabRegister.setAttribute('aria-selected', String(next === 'register'));
     usernameField.hidden = next !== 'register';
     inviteField.hidden = next !== 'register';
-    discord.querySelector('span').textContent = next === 'register' ? 'Regisztráció Discorddal' : 'Belépés Discorddal';
     passwordInput.autocomplete = next === 'register' ? 'new-password' : 'current-password';
     submit.textContent = next === 'register' ? 'Fiók létrehozása' : 'Belépés';
     for (const input of form.elements) input.removeAttribute?.('aria-invalid');
@@ -67,21 +67,18 @@ export function initAuth({ brainReady }) {
   function setBusy(on) {
     busy = on;
     submit.disabled = on;
-    discord.disabled = on;
   }
 
   function invalid(input, text) {
     input.setAttribute('aria-invalid', 'true');
     input.focus();
     say(text);
+    onFail?.();
   }
 
   async function enterLobby() {
     say('Sikerült. Belépés a térbe…', true);
-    document.body.classList.add('leaving');
-    const brain = await brainReady;
-    if (brain) await brain.morphToFigure(); // the brain becomes the skeleton that stands behind the chat
-    location.assign(lobbyUrl());
+    await onEnter();
   }
 
   tabLogin.addEventListener('click', () => setMode('login'));
@@ -95,32 +92,6 @@ export function initAuth({ brainReady }) {
       }
     });
   }
-
-  discord.addEventListener('click', async () => {
-    if (busy) return;
-    if (!isConfigured) return say(NOT_CONFIGURED);
-    inviteInput.removeAttribute('aria-invalid');
-    setBusy(true);
-    if (mode === 'register') {
-      try {
-        const code = await checkInvite();
-        if (!code) return setBusy(false);
-        savePendingInvite(localStorage, code);
-      } catch (err) {
-        setBusy(false);
-        return say(authErrorMessage(err));
-      }
-    }
-    say('Átirányítás a Discordra…', true);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'discord',
-      options: { redirectTo: lobbyUrl() },
-    });
-    if (error) {
-      setBusy(false);
-      say(authErrorMessage(error));
-    }
-  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -140,6 +111,7 @@ export function initAuth({ brainReady }) {
     if (em) return invalid(form.elements.email, em);
     const pw = validatePassword(password);
     if (pw) return invalid(passwordInput, pw);
+    if (demo) { setBusy(true); await enterLobby(); return; } // ?demo: nothing is sent anywhere
     if (!isConfigured) return say(NOT_CONFIGURED);
 
     setBusy(true);
@@ -175,8 +147,10 @@ export function initAuth({ brainReady }) {
     } catch (err) {
       setBusy(false);
       say(authErrorMessage(err));
+      onFail?.();
     }
   });
+  form.addEventListener('input', () => onInput?.());
 
   setMode('login');
 }

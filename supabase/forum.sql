@@ -64,23 +64,17 @@ drop policy if exists "Profiles are visible to members and their owner" on publi
 create policy "Profiles are visible to members and their owner" on public.profiles for select to authenticated
   using (id = (select auth.uid()) or public.is_member());
 
--- Signup trigger: like schema.sql, but keeps an avatar URL only from Discord's CDN.
+-- Signup trigger: same as in schema.sql. Signup metadata is user-controlled, so only the name is
+-- read from it. Replacing the function touches no existing profile.
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
   base text;
   candidate text;
-  avatar text := meta ->> 'avatar_url';
   tries int := 0;
 begin
-  base := coalesce(
-    nullif(meta ->> 'username', ''),
-    nullif(meta -> 'custom_claims' ->> 'global_name', ''),
-    nullif(meta ->> 'full_name', ''),
-    nullif(meta ->> 'name', ''),
-    'tag'
-  );
+  base := coalesce(nullif(meta ->> 'username', ''), 'tag');
   base := regexp_replace(base, '[^[:alnum:]_-]', '', 'g');
   if char_length(base) < 3 then
     base := rpad(coalesce(nullif(base, ''), 'tag'), 3, '_');
@@ -97,11 +91,7 @@ begin
     end if;
   end loop;
 
-  if avatar is null or avatar !~ '^https://cdn\.discordapp\.com/[A-Za-z0-9/._-]+$' then
-    avatar := null;
-  end if;
-
-  insert into public.profiles (id, username, avatar_url) values (new.id, candidate, avatar);
+  insert into public.profiles (id, username) values (new.id, candidate);
   return new;
 end;
 $$;
@@ -254,6 +244,7 @@ begin
   if exists (select 1 from public.profiles p where lower(p.username) = lower(name) and p.id <> me) then
     raise exception 'username_taken';
   end if;
+  -- some older accounts still show the picture Discord gave them; they may keep it
   if new_avatar is not null
      and new_avatar !~ ('^' || me::text || '/[0-9a-f-]{36}\.(png|jpg|jpeg|gif|webp)$')
      and new_avatar !~ '^https://cdn\.discordapp\.com/[A-Za-z0-9/._-]+$' then

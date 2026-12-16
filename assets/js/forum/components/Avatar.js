@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { getApi } from '../actions.js';
 import { colorFor } from '../../lib/colors.js';
 
-// Profile picture from storage / Discord, or a coloured initial.
+// Profile picture from our storage (or the Discord address an older account still has), or a coloured initial.
 export function Avatar({ profile, size = 32 }) {
   const [src, setSrc] = useState(null);
   const path = profile?.avatar_url;

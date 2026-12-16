@@ -1,4 +1,4 @@
-// Keeps an invite code across the Discord sign-in redirect (or until the next visit).
+// Keeps an invite code from registration until the forum redeems it (or the next visit).
 const KEY = 'mindspace.pendingInvite';
 const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 

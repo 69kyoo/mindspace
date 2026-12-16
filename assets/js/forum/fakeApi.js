@@ -14,7 +14,7 @@ const LINES = [
   'ez a link nagyon jó: https://example.com/cikk', 'haha igen', 'mikor indulunk?', '8 körül',
 ];
 
-export function createFakeApi({ member = true, now = () => new Date() } = {}) {
+export function createFakeApi({ member = true, password = true, now = () => new Date() } = {}) {
   const users = [
     { id: 'u-kyoo', username: 'kyoo', avatar_url: null, bio: 'Ezt a teret én építettem. Érezd otthon magad.',
       card: { effect: 'halo', frame: 'crown', name: 'chrome', tint: 'white', featured: ['founder', 'pioneer'], tagline: 'a tér őrzője' } },
@@ -285,6 +285,8 @@ export function createFakeApi({ member = true, now = () => new Date() } = {}) {
       emit('onStatus', 'SUBSCRIBED');
     },
     async imageUrl(path) { return blobs.get(path) ?? path; },
+    async account() { return { email: 'kyoo@pelda.hu', needsPassword: !password }; },
+    async setPassword(next) { if (next.length < 8) return fail('weak_password'); password = true; },
     async signOut() {},
     // Demo helper: a message "from someone else", as if it arrived live.
     simulateIncoming(roomId, userId = 'u-bence', body = 'na, mi újság?', replyTo = null) {

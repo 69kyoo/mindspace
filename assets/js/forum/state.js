@@ -21,6 +21,7 @@ export const notice = signal('');            // short error/info line at the top
 
 export const currentRoom = computed(() => rooms.value.find((r) => r.id === currentRoomId.value) ?? null);
 export const isAdmin = computed(() => me.value?.role === 'admin');
+export const account = signal({ email: '', needsPassword: false }); // how I sign in
 export const usernames = computed(() => [...profiles.value.values()].map((p) => p.username));
 
 export const pins = signal([]);              // pinned messages of the main chat, newest pin first

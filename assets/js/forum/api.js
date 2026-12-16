@@ -2,6 +2,7 @@
 // so authErrorMessage() can explain it in Hungarian. Shapes match fakeApi.js.
 import { supabase } from '../supabaseClient.js';
 import { validateUpload } from '../lib/upload.js';
+import { needsPassword } from '../lib/validation.js';
 
 const PG_CODES = { '23505': 'duplicate', '23514': 'check', '42501': 'not_member' };
 
@@ -183,7 +184,8 @@ export const api = {
     };
   },
 
-  // Server validates both (update_profile): name rule + uniqueness, avatar = own storage path or Discord CDN.
+  // Server validates both (update_profile): name rule + uniqueness, avatar = own storage path or the
+  // Discord CDN address some older accounts still have.
   async updateProfile({ username, avatarUrl }) {
     const { error } = await supabase.rpc('update_profile', { new_username: username, new_avatar: avatarUrl ?? null });
     fail(error);
@@ -285,6 +287,16 @@ export const api = {
     fail(error);
     signed.set(key, { url: data.signedUrl, until: Date.now() + 50 * 60e3 });
     return data.signedUrl;
+  },
+
+  async account() {
+    const { data } = await supabase.auth.getSession();
+    return { email: data.session?.user.email ?? '', needsPassword: needsPassword(data.session?.user) };
+  },
+  // Also how an account without a password gets one; from then on e-mail + password signs it in.
+  async setPassword(password) {
+    const { error } = await supabase.auth.updateUser({ password, data: { has_password: true } });
+    fail(error);
   },
 
   async signOut() {
